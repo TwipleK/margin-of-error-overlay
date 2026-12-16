@@ -3,7 +3,6 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const stats = require('../../content/stats.js');
 
-/** @typedef {import('../../content/stats.js')} StatsApi */
 
 /**
  * @param {number} actual
@@ -120,37 +119,6 @@ test('percent and fraction scales give the same result', () => {
   });
   near(fromPercentPage.lower, fromFractionPage.lower, 1e-12);
   near(fromPercentPage.upper, fromFractionPage.upper, 1e-12);
-});
-
-test('games needed for ±1 point (spec example: ~9,600)', () => {
-  const result = stats.analyze({ value: 0.518, n: 1024, metric: WIN_RATE });
-  assert.deepEqual(result.gamesNeeded, { target: 0.01, n: 9592 });
-  assert.equal(stats.roundToSignificant(9592, 2), 9600);
-});
-
-test('games needed is omitted once the margin is below the target', () => {
-  const result = stats.analyze({ value: 0.518, n: 20000, metric: WIN_RATE });
-  assert.ok(result.margin < 0.01);
-  assert.equal(result.gamesNeeded, null);
-});
-
-test('small change metrics aim for ±0.5 instead of ±1', () => {
-  assert.equal(stats.marginTargetFor('change', [0.008, -0.012, 0.019]), 0.005);
-  assert.equal(stats.marginTargetFor('change', [0.008, 0.028]), 0.01);
-  assert.equal(stats.marginTargetFor('rate', [0.008, 0.012]), 0.01);
-  assert.equal(stats.marginTargetFor('change', []), 0.01);
-
-  const result = stats.analyze({ value: 0.008, n: 640, metric: WPA, marginTarget: 0.005 });
-  assert.equal(result.gamesNeeded?.target, 0.005);
-  // p = 0.508: 1.96² · 0.508 · 0.492 / 0.005² = 38,406.2
-  assert.equal(result.gamesNeeded?.n, 38407);
-});
-
-test('rounding to significant figures', () => {
-  assert.equal(stats.roundToSignificant(38407, 2), 38000);
-  assert.equal(stats.roundToSignificant(951, 2), 950);
-  assert.equal(stats.roundToSignificant(0.012345, 2), 0.012);
-  assert.equal(stats.roundToSignificant(0, 2), 0);
 });
 
 test('sample size warnings', () => {

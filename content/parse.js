@@ -6,29 +6,49 @@
  * content script that attaches to `globalThis.MarginOverlay.parse`; in Node the
  * unit tests `require()` it.
  */
+
+/**
+ * @typedef {'percent' | 'delta' | 'number' | 'count'} TokenKind
+ *   percent: "51.2%". delta: a signed percentage, "+2.1%".
+ *   number: a plain decimal or signed value without "%", "1.5", "−0.4".
+ *   count: a whole number, "1,234", "12.345", "1.2k".
+ */
+
+/**
+ * @typedef {object} NumberToken
+ * @property {number} value  The number as the page writes it: "51.2%" → 51.2, "−0.4" → -0.4, "1.2k" → 1200.
+ * @property {TokenKind} kind
+ * @property {string} raw  The exact characters matched, so the caller can build a Range over them.
+ * @property {number} start  Index of the first matched character in the input text.
+ * @property {number} end  Index just after the last matched character.
+ * @property {boolean} signed  The page wrote an explicit "+" or "−".
+ * @property {number} decimals  Digits after the decimal separator (0 for whole numbers).
+ * @property {boolean} approximate  The site rounded the count ("1.2k", "1,2 Mio."), so it could be off by a few percent.
+ */
+
+/**
+ * How to read a single "." or "," whose meaning isn't clear from the text alone.
+ * - percent: always decimal ("51,234%" is 51.234).
+ * - scaled: always decimal ("1,2k" is 1200).
+ * - count: decimal unless exactly three digits follow ("1.234" games is 1234).
+ * - plain: like count, but the page language can claim the separator as decimal ("1,234" on a German page is 1.234).
+ * @typedef {'percent' | 'scaled' | 'count' | 'plain'} ReadContext
+ */
+
+/**
+ * @typedef {object} RawMatch
+ * @property {string} raw
+ * @property {number} start
+ * @property {string | undefined} sign
+ * @property {string} digits
+ * @property {boolean} hasPercent
+ * @property {string | undefined} scale
+ */
+
+/** @typedef {{ lang?: string }} ParseOptions  `lang` is the page's `lang` attribute, e.g. "de" or "en-US". */
+
 (function (root) {
   'use strict';
-
-  /**
-   * @typedef {'percent' | 'delta' | 'number' | 'count'} TokenKind
-   *   percent: "51.2%". delta: a signed percentage, "+2.1%".
-   *   number: a plain decimal or signed value without "%", "1.5", "−0.4".
-   *   count: a whole number, "1,234", "12.345", "1.2k".
-   */
-
-  /**
-   * @typedef {object} NumberToken
-   * @property {number} value  The number as the page writes it: "51.2%" → 51.2, "−0.4" → -0.4, "1.2k" → 1200.
-   * @property {TokenKind} kind
-   * @property {string} raw  The exact characters matched, so the caller can build a Range over them.
-   * @property {number} start  Index of the first matched character in the input text.
-   * @property {number} end  Index just after the last matched character.
-   * @property {boolean} signed  The page wrote an explicit "+" or "−".
-   * @property {number} decimals  Digits after the decimal separator (0 for whole numbers).
-   * @property {boolean} approximate  The site rounded the count ("1.2k", "1,2 Mio."), so it could be off by a few percent.
-   */
-
-  /** @typedef {{ lang?: string }} ParseOptions  `lang` is the page's `lang` attribute, e.g. "de" or "en-US". */
 
   // Sites put these inside numbers ("1 234") and before "%" ("51,2 %"). A plain
   // space is accepted only before "%": inside a number it could glue two separate numbers together.
@@ -75,15 +95,6 @@
   }
 
   /**
-   * How to read a single "." or "," whose meaning isn't clear from the text alone.
-   * - percent: always decimal ("51,234%" is 51.234).
-   * - scaled: always decimal ("1,2k" is 1200).
-   * - count: decimal unless exactly three digits follow ("1.234" games is 1234).
-   * - plain: like count, but the page language can claim the separator as decimal ("1,234" on a German page is 1.234).
-   * @typedef {'percent' | 'scaled' | 'count' | 'plain'} ReadContext
-   */
-
-  /**
    * Turns the digits of a match into a number, deciding which separator is the decimal one.
    * @param {string} digits  e.g. "1.234,5", "1 234", "51,2"
    * @param {ReadContext} context
@@ -91,8 +102,8 @@
    * @returns {{ value: number, decimals: number } | null}  null if the separators make no sense.
    */
   function readDigits(digits, context, decimalSeparator) {
-    const hasSpaceGroups = /[   ]/.test(digits);
-    const compact = digits.replace(/[   ]/g, '');
+    const hasSpaceGroups = /[\u00A0\u2009\u202F]/.test(digits);
+    const compact = digits.replace(/[\u00A0\u2009\u202F]/g, '');
     const separators = [...compact.matchAll(/[.,]/g)].map((m) => ({ char: m[0], index: m.index ?? 0 }));
 
     let decimalIndex = -1;
@@ -125,16 +136,6 @@
   }
 
   /**
-   * @typedef {object} RawMatch
-   * @property {string} raw
-   * @property {number} start
-   * @property {string | undefined} sign
-   * @property {string} digits
-   * @property {boolean} hasPercent
-   * @property {string | undefined} scale
-   */
-
-  /**
    * All number-shaped spans in the text, before deciding what they mean.
    * @param {string} text
    * @returns {RawMatch[]}
@@ -161,7 +162,7 @@
    * @returns {number}
    */
   function signFactor(sign) {
-    return sign === '-' || sign === '−' ? -1 : 1;
+    return sign === '-' || sign === '\u2212' ? -1 : 1;
   }
 
   /**

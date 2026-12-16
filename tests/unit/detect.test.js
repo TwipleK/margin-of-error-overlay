@@ -1,0 +1,185 @@
+// @ts-check
+/**
+ * Detection against the HTML fixtures, in jsdom.
+ * The content scripts are evaluated inside the jsdom window, as the browser would.
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { JSDOM } = require('jsdom');
+const { DEFAULT_SETTINGS } = require('../../shared/settings.js');
+
+const ROOT = path.join(__dirname, '..', '..');
+const DETECTION_FILES = [
+  'content/namespace.js',
+  'shared/keywords.js',
+  'content/parse.js',
+  'content/stats.js',
+  'content/format.js',
+  'content/detect/text.js',
+  'content/detect/noise.js',
+  'content/detect/tables.js',
+  'content/detect/index.js',
+];
+const sources = DETECTION_FILES.map((file) => fs.readFileSync(path.join(ROOT, file), 'utf8'));
+
+/**
+ * Copies values out of the jsdom realm: its arrays and objects have different
+ * prototypes, which strict deep-equal would treat as a difference.
+ * @template T
+ * @param {T} value
+ * @returns {T}
+ */
+function plain(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
+/**
+ * @param {string} fixture  File name in tests/fixtures.
+ * @param {Partial<Settings>} [settingsPatch]
+ */
+function detect(fixture, settingsPatch = {}) {
+  const html = fs.readFileSync(path.join(ROOT, 'tests', 'fixtures', fixture), 'utf8');
+  const dom = new JSDOM(html, { runScripts: 'outside-only', url: `http://localhost/${fixture}` });
+  for (const source of sources) dom.window.eval(source);
+  const api = /** @type {MarginOverlayNamespace} */ (/** @type {any} */ (dom.window).MarginOverlay);
+  const settings = { ...DEFAULT_SETTINGS, ...settingsPatch };
+  const candidates = api.detect.detectCandidates(dom.window.document.body, { settings });
+  return {
+    document: dom.window.document,
+    candidates,
+    summary: plain(candidates.map((c) => ({
+      raw: c.token.raw,
+      value: c.token.value,
+      n: c.n,
+      approximate: c.nApproximate,
+      tier: api.detect.tierOf(c.confidence),
+      table: c.valueElement.closest('[id]')?.id,
+    }))),
+  };
+}
+
+test('1. plain table: every win rate is paired with its game count', () => {
+  const { summary } = detect('01-plain-table.html');
+  assert.deepEqual(
+    summary.map((s) => [s.raw, s.n, s.tier]),
+    [
+      ['51.8%', 1024, 'ok'],
+      ['54.6%', 4812, 'ok'],
+      ['46.1%', 9310, 'ok'],
+      ['58.3%', 24, 'ok'],
+      ['50.2%', 15402, 'ok'],
+    ]
+  );
+});
+
+test('1. the annotated element is the cell and the Range covers exactly the number', () => {
+  const { candidates } = detect('01-plain-table.html');
+  const first = candidates[0];
+  assert.equal(first.valueElement.tagName, 'TD');
+  const range = first.valueElement.ownerDocument.createRange();
+  range.setStart(first.position.startNode, first.position.startOffset);
+  range.setEnd(first.position.endNode, first.position.endOffset);
+  assert.equal(range.toString(), '51.8%');
+  assert.deepEqual(plain(first.metric), { name: 'Win rate', valueType: 'rate', reference: 0.5, scale: 'percent' });
+});
+
+test('2. ARIA grid with "WR" and "Matches"', () => {
+  const { summary } = detect('02-aria-grid.html');
+  assert.deepEqual(
+    summary.map((s) => [s.raw, s.n]),
+    [
+      ['52.3%', 1234],
+      ['49.7%', 2051],
+      ['50.9%', 877],
+      ['47.5%', 3390],
+    ]
+  );
+});
+
+test('3. pseudo-table with generated class names, split numbers and rounded "Picks"', () => {
+  const { summary, candidates } = detect('03-pseudo-table-hashed.html');
+  assert.deepEqual(
+    summary.map((s) => [s.value, s.n, s.approximate]),
+    [
+      [52.4, 1500, true],
+      [49.1, 842, false],
+      [50.6, 2300, true],
+      [48.8, 310, false],
+    ]
+  );
+  // "<span>52.4</span>%": the Range spans two text nodes, so the cell div holds the attribute.
+  assert.equal(candidates[0].position.startNode === candidates[0].position.endNode, false);
+  assert.equal(candidates[0].valueElement.textContent, '52.4%');
+});
+
+test('5. German page: "51,2 %" and "12.345 Spiele"', () => {
+  const { summary } = detect('05-german.html');
+  assert.deepEqual(
+    summary.map((s) => [s.value, s.n]),
+    [
+      [51.2, 12345],
+      [53.8, 8210],
+      [47.9, 1004],
+    ]
+  );
+  const { candidates } = detect('05-german.html');
+  assert.equal(candidates[0].lang, 'de');
+});
+
+test('7. pick rate and ban rate are not annotated, the win rate is', () => {
+  const { summary } = detect('07-pick-ban-win.html');
+  assert.deepEqual(
+    summary.map((s) => s.raw),
+    ['49.2%', '50.4%', '51.1%']
+  );
+});
+
+test('8. noise: nothing is annotated, not even as a low-confidence match', () => {
+  assert.deepEqual(detect('08-noise.html').summary, []);
+  assert.deepEqual(detect('08-noise.html', { showLowConfidence: true }).summary, []);
+});
+
+test('9. headerless table: columns inferred with lower confidence', () => {
+  const { summary } = detect('09-headerless.html');
+  assert.deepEqual(
+    summary.map((s) => [s.table, s.raw, s.n, s.tier]),
+    [
+      ['headerless', '51.8%', 1024, 'weak'],
+      ['headerless', '54.6%', 4812, 'weak'],
+      ['headerless', '46.1%', 9310, 'weak'],
+      ['headerless', '58.3%', 240, 'weak'],
+      ['headerless', '50.2%', 15402, 'weak'],
+    ]
+  );
+});
+
+test('9. an ambiguous headerless table only shows up as low confidence', () => {
+  const ambiguous = detect('09-headerless.html', { showLowConfidence: true }).summary.filter((s) => s.table === 'ambiguous');
+  assert.equal(ambiguous.length, 10);
+  assert.ok(ambiguous.every((s) => s.tier === 'lowconf'));
+});
+
+test('10. re-sorting table: the rendered rows are detected', () => {
+  // The fixture's script doesn't run here, so fill the table like it would.
+  const html = fs.readFileSync(path.join(ROOT, 'tests', 'fixtures', '10-resort.html'), 'utf8');
+  const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'http://localhost/10-resort.html' });
+  for (const source of sources) dom.window.eval(source);
+  const api = /** @type {MarginOverlayNamespace} */ (/** @type {any} */ (dom.window).MarginOverlay);
+  const candidates = api.detect.detectCandidates(dom.window.document.body, { settings: DEFAULT_SETTINGS });
+  assert.deepEqual(
+    plain(candidates.map((c) => c.token.raw)),
+    ['51.8%', '54.6%', '46.1%', '58.3%']
+  );
+});
+
+test('11. a WPA column of plain signed decimals is ignored by automatic detection', () => {
+  assert.deepEqual(detect('11-wpa.html').summary, []);
+  assert.deepEqual(detect('11-wpa.html', { showLowConfidence: true }).summary, []);
+});
+
+test('the win-rate reference follows the setting', () => {
+  const { candidates } = detect('01-plain-table.html', { winRateReference: 52 });
+  assert.equal(candidates[0].metric.reference, 0.52);
+});

@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>9. Headerless tables</title></head>
+<body>
+<h2>9. Headerless table: columns inferred, lower confidence</h2>
+<table id="headerless">
+  <tr><td>Ahri</td><td>51.8%</td><td>1,024</td></tr>
+  <tr><td>Jinx</td><td>54.6%</td><td>4,812</td></tr>
+  <tr><td>Vayne</td><td>46.1%</td><td>9,310</td></tr>
+  <tr><td>Zed</td><td>58.3%</td><td>240</td></tr>
+  <tr><td>Lux</td><td>50.2%</td><td>15,402</td></tr>
+</table>
+<h3>Ambiguous: two columns look like win rates (only shown as low confidence)</h3>
+<table id="ambiguous">
+  <tr><td>Ahri</td><td>51.8%</td><td>33.1%</td><td>1,024</td></tr>
+  <tr><td>Jinx</td><td>54.6%</td><td>41.0%</td><td>4,812</td></tr>
+  <tr><td>Vayne</td><td>46.1%</td><td>28.7%</td><td>9,310</td></tr>
+  <tr><td>Zed</td><td>58.3%</td><td>22.4%</td><td>240</td></tr>
+  <tr><td>Lux</td><td>50.2%</td><td>39.9%</td><td>15,402</td></tr>
+</table>
+</body>
+</html>

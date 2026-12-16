@@ -9,13 +9,19 @@
   },
   "scripts": {
     "test": "node --test tests/unit",
-    "test:browser": "node --test --test-timeout=60000 tests/browser",
+    "test:browser": "node --test --test-timeout=90000 --test-concurrency=1 tests/browser",
+    "typecheck": "tsc -p .",
     "lint": "web-ext lint",
-    "icons": "node scripts/make-icons.js"
+    "icons": "node scripts/make-icons.js",
+    "playground": "node scripts/serve.js"
   },
   "devDependencies": {
+    "@puppeteer/browsers": "^3.3.3",
+    "@types/chrome": "^0.3.10",
+    "@types/node": "^26.6.12",
     "jsdom": "^31.3.0",
     "puppeteer": "^26.2.0",
+    "typescript": "^7.0.2",
     "web-ext": "^10.10.0"
   }
 }

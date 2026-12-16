@@ -3,10 +3,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const parse = require('../../content/parse.js');
 
-const THIN = ' ';
-const NARROW_NBSP = ' ';
-const NBSP = ' ';
-const MINUS = '−';
+const THIN = '\u2009';
+const NARROW_NBSP = '\u202F';
+const NBSP = '\u00A0';
+const MINUS = '\u2212';
 
 /**
  * Checks value and kind of the only number in the text.

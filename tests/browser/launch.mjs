@@ -10,7 +10,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Browser as BrowserName, computeExecutablePath } from '@puppeteer/browsers';
 import puppeteer from 'puppeteer';
+import serve from '../../scripts/serve.js';
+import contentFiles from '../../shared/content-files.js';
+
+const { CONTENT_FILES } = contentFiles;
 
 export const EXTENSION_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const GECKO_ID = 'margin-of-error-overlay@clemens.dev';
@@ -89,7 +94,7 @@ export async function chromeExtensionErrors(browser) {
 }
 
 /**
- * @param {{ executablePath?: string }} [options]
+ * @param {{ executablePath?: string, extensionDir?: string }} [options]
  * @returns {Promise<LaunchedBrowser>}
  */
 export async function launchFirefox(options = {}) {
@@ -106,7 +111,7 @@ export async function launchFirefox(options = {}) {
   const close = () => browser.close();
 
   try {
-    const installed = /** @type {any} */ (await browser.installExtension(EXTENSION_DIR));
+    const installed = /** @type {any} */ (await browser.installExtension(options.extensionDir ?? EXTENSION_DIR));
     const id = typeof installed === 'string' ? installed : installed.id;
     if (id !== GECKO_ID) throw new Error(`Firefox installed the extension as ${id}, expected ${GECKO_ID}`);
     return { browser, extensionBaseUrl: `moz-extension://${FIREFOX_UUID}/`, close };
@@ -203,4 +208,183 @@ export async function openPage(browser, url) {
   page.on('pageerror', (error) => errors.push(String(error)));
   await page.goto(url, { waitUntil: 'load' });
   return { page, errors };
+}
+
+// ------------------------------------------------------------------ playground
+
+/**
+ * Serves the repository on a free port, like `npm run playground`.
+ * @returns {Promise<{ url: string, close: () => Promise<void> }>}  url is the playground page.
+ */
+export async function startPlayground() {
+  const server = await serve.startServer(0);
+  const { port } = /** @type {import('node:net').AddressInfo} */ (server.address());
+  return {
+    url: `http://localhost:${port}/tests/playground.html`,
+    close: () => new Promise((resolve) => server.close(() => resolve())),
+  };
+}
+
+/**
+ * Hovers the n-th element matching the selector, near its left edge, and waits
+ * past the tooltip's show delay.
+ * @param {import('puppeteer').Page} page
+ * @param {string} selector
+ * @param {number} [index]
+ * @returns {Promise<{ x: number, y: number }>}  Where the pointer is, in viewport pixels.
+ */
+export async function hoverValue(page, selector, index = 0) {
+  const point = await page.evaluate(
+    (selector, index) => {
+      const rect = document.querySelectorAll(selector)[index].getBoundingClientRect();
+      return { x: rect.left + 10, y: rect.top + rect.height / 2 };
+    },
+    selector,
+    index
+  );
+  await page.mouse.move(point.x - 40, point.y);
+  await page.mouse.move(point.x, point.y, { steps: 3 });
+  await new Promise((resolve) => setTimeout(resolve, 450));
+  return point;
+}
+
+// ------------------------------------------------------------------ "Scan this page once"
+
+/**
+ * Clicks the toolbar button on the page, then "Scan this page once" in the popup.
+ * @param {import('puppeteer').Browser} browser  A browser from launchChrome().
+ * @param {import('puppeteer').Page} page  The tab to scan.
+ * @param {{ settings?: Partial<Settings> }} [options]  Stored before scanning.
+ * @returns {Promise<string>}  The popup's result line.
+ */
+export async function chromeScanOnce(browser, page, options = {}) {
+  const extension = [...(await browser.extensions()).values()].find((e) => e.name === 'Margin of Error Overlay');
+  if (!extension) throw new Error('The extension is not installed');
+  await page.bringToFront();
+  await extension.triggerAction(page);
+
+  /** @type {import('puppeteer').Page | undefined} */
+  let popup;
+  for (let tries = 0; !popup && tries < 50; tries++) {
+    popup = (await extension.pages()).find((p) => p.url().endsWith('/popup/popup.html'));
+    if (!popup) await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  if (!popup) throw new Error('The popup did not open');
+
+  try {
+    await popup.waitForSelector('#scan-once');
+    if (options.settings) {
+      await popup.evaluate((settings) => chrome.storage.sync.set(settings), options.settings);
+    }
+    await popup.click('#scan-once');
+    await popup.waitForFunction(() => document.getElementById('result')?.textContent !== '', { timeout: 10000 });
+    return await popup.$eval('#result', (element) => element.textContent ?? '');
+  } finally {
+    await popup.close();
+    await page.bringToFront();
+  }
+}
+
+/**
+ * Runs in the Firefox popup as a frame script. Frame scripts see the popup
+ * through Xray wrappers, so this works even though the popup's CSP forbids eval.
+ */
+const FIREFOX_POPUP_SCRIPT = `
+  const run = () => {
+    const page = content.wrappedJSObject;
+    const done = (text) => sendAsyncMessage('moe-test:result', text);
+    const scan = () => {
+      content.document.getElementById('scan-once').click();
+      const poll = content.setInterval(() => {
+        const text = content.document.getElementById('result').textContent;
+        if (text) {
+          content.clearInterval(poll);
+          done(text);
+        }
+      }, 50);
+    };
+    const settings = SETTINGS;
+    try {
+      if (settings) {
+        page.chrome.storage.sync.set(Cu.cloneInto(settings, content)).then(Cu.exportFunction(scan, content));
+      } else {
+        scan();
+      }
+    } catch (error) {
+      done('frame script failed: ' + error);
+    }
+  };
+  if (content.document.readyState === 'complete') run();
+  else content.addEventListener('load', run, { once: true });
+`;
+
+/**
+ * Clicks the toolbar button in the current tab, then "Scan this page once" in the popup.
+ * @param {import('puppeteer').Browser} browser  A browser from launchFirefox().
+ * @param {{ settings?: Partial<Settings> }} [options]  Stored before scanning.
+ * @returns {Promise<string>}  The popup's result line.
+ */
+export async function firefoxScanOnce(browser, options = {}) {
+  const frameScript = FIREFOX_POPUP_SCRIPT.replace('SETTINGS', JSON.stringify(options.settings ?? null));
+  return firefoxPrivilegedEval(
+    browser,
+    `(async () => {
+      const { ExtensionParent } = ChromeUtils.importESModule('resource://gre/modules/ExtensionParent.sys.mjs');
+      const extension = ExtensionParent.GlobalManager.getExtension(${JSON.stringify(GECKO_ID)});
+      await ExtensionParent.apiManager.global.browserActionFor(extension).triggerAction(window);
+
+      const started = Date.now();
+      let popup = null;
+      while (!popup) {
+        if (Date.now() - started > 10000) throw new Error('The popup did not open');
+        const candidate = [...document.querySelectorAll('browser[webextension-view-type="popup"]')].pop();
+        if (candidate?.currentURI?.spec.endsWith('/popup/popup.html') && !candidate.webProgress?.isLoadingDocument) popup = candidate;
+        else await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+
+      const text = await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('The popup showed no result')), 10000);
+        popup.messageManager.addMessageListener('moe-test:result', function listener(message) {
+          popup.messageManager.removeMessageListener('moe-test:result', listener);
+          clearTimeout(timer);
+          resolve(message.data);
+        });
+        popup.messageManager.loadFrameScript('data:,' + encodeURIComponent(${JSON.stringify(frameScript)}), false);
+      });
+      popup.closest('panel')?.hidePopup();
+      return text;
+    })()`
+  );
+}
+
+/**
+ * The executable of a Firefox version downloaded with
+ * `npx @puppeteer/browsers install firefox@stable_<version> --path ~/.cache/puppeteer`,
+ * or null if it isn't there.
+ * @param {string} version  e.g. "145.0"
+ * @returns {string | null}
+ */
+export function cachedFirefox(version) {
+  const cacheDir = process.env.PUPPETEER_CACHE_DIR ?? path.join(os.homedir(), '.cache', 'puppeteer');
+  const executable = computeExecutablePath({ browser: BrowserName.FIREFOX, buildId: `stable_${version}`, cacheDir });
+  return fs.existsSync(executable) ? executable : null;
+}
+
+/**
+ * A copy of the extension whose content scripts start by themselves on
+ * http://localhost pages. For browsers where the tests can't click the toolbar
+ * button: older Firefox ignores the 'moz:scope' that firefoxPrivilegedEval needs.
+ * Firefox grants MV3 host permissions at install, so no prompt gets in the way.
+ * @returns {{ dir: string, remove: () => void }}
+ */
+export function autoInjectingCopy() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'moe-extension-'));
+  for (const entry of ['manifest.json', 'background.js', 'content', 'shared', 'popup', 'options', 'icons']) {
+    fs.cpSync(path.join(EXTENSION_DIR, entry), path.join(dir, entry), { recursive: true });
+  }
+  const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
+  manifest.host_permissions = ['http://localhost/*'];
+  manifest.content_scripts = [{ matches: ['http://localhost/*'], js: CONTENT_FILES, run_at: 'document_idle' }];
+  fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2));
+  return { dir, remove: () => fs.rmSync(dir, { recursive: true, force: true }) };
 }

@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>10. Re-sorting table</title></head>
+<body>
+<h2>10. Table that re-sorts and re-renders on click</h2>
+<button id="sort" type="button">Sort by win rate</button>
+<button id="update" type="button">Update numbers in place</button>
+<table id="resort">
+  <thead><tr><th>Champion</th><th>Win Rate</th><th>Games</th></tr></thead>
+  <tbody></tbody>
+</table>
+<script>
+  (function () {
+    const data = [
+      ['Ahri', 51.8, 1024],
+      ['Jinx', 54.6, 4812],
+      ['Vayne', 46.1, 9310],
+      ['Zed', 58.3, 240],
+    ];
+    const tbody = document.querySelector('#resort tbody');
+    // Like many SPAs: throw the rows away and build new ones.
+    function render() {
+      tbody.replaceChildren(
+        ...data.map(([name, rate, games]) => {
+          const row = document.createElement('tr');
+          for (const text of [name, rate.toFixed(1) + '%', games.toLocaleString('en')]) {
+            const cell = document.createElement('td');
+            cell.textContent = text;
+            row.append(cell);
+          }
+          return row;
+        })
+      );
+    }
+    render();
+    document.getElementById('sort').addEventListener('click', () => {
+      data.sort((a, b) => b[1] - a[1]);
+      render();
+    });
+    // Other SPAs keep the rows and only change the text inside.
+    document.getElementById('update').addEventListener('click', () => {
+      for (const row of tbody.rows) {
+        const games = Number(row.cells[2].textContent.replace(/,/g, '')) * 2;
+        row.cells[2].firstChild.data = games.toLocaleString('en');
+      }
+    });
+  })();
+</script>
+</body>
+</html>

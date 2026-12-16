@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * Statistics: confidence intervals, verdicts and "games needed" for any metric.
+ * Statistics: confidence intervals and verdicts for any metric.
  *
  * Pure functions with no DOM access. In the browser this file is a classic
  * content script that attaches to `globalThis.MarginOverlay.stats`; in Node the
@@ -9,66 +9,56 @@
  * All values here are fractions (0.518 for 51.8%). Converting from and to the
  * way the page writes them is done by toFraction / fromFraction.
  */
+
+/**
+ * @typedef {'rate' | 'change'} ValueType
+ *   rate: an "x out of n" proportion between 0 and 1 (win rate, first-blood rate).
+ *   change: a signed difference around 0 (lolalytics deltas, WPA).
+ */
+
+/**
+ * @typedef {'percent' | 'fraction'} Scale
+ *   How the page writes values: percent (1.5 means 1.5%) or fraction (0.015 means 1.5%).
+ */
+
+/**
+ * @typedef {object} Metric
+ * @property {string} name  Shown in the tooltip, e.g. "Win rate" or "WPA".
+ * @property {ValueType} valueType
+ * @property {number | null} reference  The value to compare against, as a fraction (0.5 for 50%), or null for no comparison.
+ * @property {Scale} scale
+ */
+
+/**
+ * @typedef {object} Interval
+ * @property {number} lower
+ * @property {number} upper
+ */
+
+/**
+ * @typedef {object} Analysis
+ * @property {number} value  The point estimate, as a fraction.
+ * @property {number} n  Sample size.
+ * @property {ConfidenceLevel} confidence
+ * @property {number} lower  Lower bound of the interval, as a fraction.
+ * @property {number} upper  Upper bound of the interval, as a fraction.
+ * @property {number} margin  Half the interval width: the headline "±". The Wilson interval is asymmetric, so this is an average.
+ * @property {number | null} reference  Copied from the metric.
+ * @property {Verdict | null} verdict  null when the metric has no reference.
+ * @property {SampleWarning | null} sampleWarning
+ */
+
+/** @typedef {90 | 95 | 99} ConfidenceLevel */
+
+/** @typedef {'above' | 'below' | 'inconclusive'} Verdict */
+
+/** @typedef {'very-small' | 'small'} SampleWarning */
+
 (function (root) {
   'use strict';
 
-  /**
-   * @typedef {'rate' | 'change'} ValueType
-   *   rate: an "x out of n" proportion between 0 and 1 (win rate, first-blood rate).
-   *   change: a signed difference around 0 (lolalytics deltas, WPA).
-   */
-
-  /**
-   * @typedef {'percent' | 'fraction'} Scale
-   *   How the page writes values: percent (1.5 means 1.5%) or fraction (0.015 means 1.5%).
-   */
-
-  /**
-   * @typedef {object} Metric
-   * @property {string} name  Shown in the tooltip, e.g. "Win rate" or "WPA".
-   * @property {ValueType} valueType
-   * @property {number | null} reference  The value to compare against, as a fraction (0.5 for 50%), or null for no comparison.
-   * @property {Scale} scale
-   */
-
-  /** @typedef {90 | 95 | 99} ConfidenceLevel */
-
-  /** @typedef {'above' | 'below' | 'inconclusive'} Verdict */
-
-  /** @typedef {'very-small' | 'small'} SampleWarning */
-
-  /**
-   * @typedef {object} Interval
-   * @property {number} lower
-   * @property {number} upper
-   */
-
-  /**
-   * @typedef {object} Analysis
-   * @property {number} value  The point estimate, as a fraction.
-   * @property {number} n  Sample size.
-   * @property {ConfidenceLevel} confidence
-   * @property {number} lower  Lower bound of the interval, as a fraction.
-   * @property {number} upper  Upper bound of the interval, as a fraction.
-   * @property {number} margin  Half the interval width: the headline "±". The Wilson interval is asymmetric, so this is an average.
-   * @property {number | null} reference  Copied from the metric.
-   * @property {Verdict | null} verdict  null when the metric has no reference.
-   * @property {SampleWarning | null} sampleWarning
-   * @property {{ target: number, n: number } | null} gamesNeeded  Sample size for a margin of ±target, or null if the margin is already that small.
-   */
-
   /** @type {Record<ConfidenceLevel, number>} */
   const Z_BY_CONFIDENCE = { 90: 1.645, 95: 1.96, 99: 2.576 };
-
-  /** The "games needed" line normally asks for ±1 percentage point. */
-  const DEFAULT_MARGIN_TARGET = 0.01;
-
-  /**
-   * For change metrics that live within ±2 points, ±1 would be meaningless.
-   * Decided per metric (all values of a rule or column on the page), not per value.
-   */
-  const SMALL_CHANGE_LIMIT = 0.02;
-  const SMALL_CHANGE_MARGIN_TARGET = 0.005;
 
   /**
    * The change interval treats the value as a shift of a win rate away from 50%.
@@ -178,42 +168,6 @@
   }
 
   /**
-   * Sample size needed for a margin of ±target at the current proportion.
-   * Uses the normal approximation: at the sample sizes this produces, Wilson and normal agree.
-   * @param {number} p  Proportion, 0–1.
-   * @param {number} z
-   * @param {number} target  Desired margin as a fraction (0.01 for ±1 point).
-   * @returns {number}
-   */
-  function gamesNeededFor(p, z, target) {
-    return Math.ceil((z * z * p * (1 - p)) / (target * target));
-  }
-
-  /**
-   * The margin the "games needed" line should aim for, decided once per metric.
-   * @param {ValueType} valueType
-   * @param {number[]} values  All values of this metric on the page, as fractions.
-   * @returns {number}
-   */
-  function marginTargetFor(valueType, values) {
-    const allSmall = values.length > 0 && values.every((v) => Math.abs(v) <= SMALL_CHANGE_LIMIT);
-    return valueType === 'change' && allSmall ? SMALL_CHANGE_MARGIN_TARGET : DEFAULT_MARGIN_TARGET;
-  }
-
-  /**
-   * Rounds to a number of significant figures: 9592 → 9600 for 2 figures.
-   * @param {number} x
-   * @param {number} figures
-   * @returns {number}
-   */
-  function roundToSignificant(x, figures) {
-    if (x === 0 || !Number.isFinite(x)) return x;
-    const magnitude = Math.floor(Math.log10(Math.abs(x)));
-    const factor = 10 ** (figures - 1 - magnitude);
-    return Math.round(x * factor) / factor;
-  }
-
-  /**
    * Converts a value as the page writes it into a fraction.
    * @param {number} pageValue
    * @param {Scale} scale
@@ -240,27 +194,22 @@
    * @param {number} input.n
    * @param {Metric} input.metric
    * @param {ConfidenceLevel} [input.confidence]  Defaults to 95.
-   * @param {number} [input.marginTarget]  From marginTargetFor; defaults to ±1 point.
    * @returns {Analysis}
    * @throws {RangeError} For nonsense input: see invalidInputReason.
    */
-  function analyze({ value, n, metric, confidence = 95, marginTarget = DEFAULT_MARGIN_TARGET }) {
+  function analyze({ value, n, metric, confidence = 95 }) {
     const z = zForConfidence(confidence);
     const interval = metric.valueType === 'rate' ? wilsonInterval(value, n, z) : changeInterval(value, n, z);
-    const margin = (interval.upper - interval.lower) / 2;
-    const p = metric.valueType === 'rate' ? value : clamp(0.5 + value, CHANGE_P_MIN, CHANGE_P_MAX);
-
     return {
       value,
       n,
       confidence,
       lower: interval.lower,
       upper: interval.upper,
-      margin,
+      margin: (interval.upper - interval.lower) / 2,
       reference: metric.reference,
       verdict: verdictFor(interval, metric.reference),
       sampleWarning: sampleWarningFor(n),
-      gamesNeeded: margin > marginTarget ? { target: marginTarget, n: gamesNeededFor(p, z, marginTarget) } : null,
     };
   }
 
@@ -270,9 +219,6 @@
     changeInterval,
     verdictFor,
     sampleWarningFor,
-    gamesNeededFor,
-    marginTargetFor,
-    roundToSignificant,
     toFraction,
     fromFraction,
     zForConfidence,

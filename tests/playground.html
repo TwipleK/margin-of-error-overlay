@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Margin of Error Overlay — playground</title>
+  <style>
+    body {
+      margin: 0;
+      font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      color: #1b1d22;
+      background: #f3f4f6;
+    }
+    header { padding: 20px 28px 4px; }
+    header h1 { margin: 0; font-size: 18px; }
+    header p { margin: 4px 0 0; max-width: 70ch; }
+    section { padding: 8px 28px 20px; }
+    /* Every other fixture on a dark background, like most stats sites, to exercise both tooltip themes. */
+    section:nth-of-type(odd) { background: #0e1014; color: #c9ccd3; }
+    h2 { font-size: 15px; margin: 14px 0 8px; }
+    h3 { font-size: 13px; margin: 14px 0 6px; }
+    table, [role="grid"] { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    th, td, [role="columnheader"], [role="gridcell"] { padding: 4px 14px 4px 0; text-align: left; }
+    [role="row"], .row, .header { display: flex; gap: 14px; }
+    [role="row"] > *, .row > *, .header > * { min-width: 110px; }
+    button { margin: 0 6px 8px 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Playground</h1>
+    <p>Every detection fixture on one page. Serve it with <code>npm run playground</code>, open the extension's popup and press "Scan this page once".</p>
+  </header>
+  <main id="fixtures"></main>
+  <script>
+    // Each fixture is also a standalone test page; this pulls them all in so there's one place to check by hand.
+    const FIXTURES = [
+      '01-plain-table.html',
+      '02-aria-grid.html',
+      '03-pseudo-table-hashed.html',
+      '05-german.html',
+      '07-pick-ban-win.html',
+      '08-noise.html',
+      '09-headerless.html',
+      '10-resort.html',
+      '11-wpa.html',
+    ];
+
+    (async () => {
+      const main = document.getElementById('fixtures');
+      for (const name of FIXTURES) {
+        const response = await fetch(`fixtures/${name}`);
+        const fixture = new DOMParser().parseFromString(await response.text(), 'text/html');
+        const section = document.createElement('section');
+        section.lang = fixture.documentElement.lang || 'en';
+        section.dataset.fixture = name;
+        section.append(...[...fixture.body.childNodes].map((node) => document.importNode(node, true)));
+        main.append(section);
+        // Scripts from DOMParser don't run; fresh copies do.
+        for (const original of section.querySelectorAll('script')) {
+          const script = document.createElement('script');
+          script.textContent = original.textContent;
+          original.replaceWith(script);
+        }
+      }
+      document.body.dataset.ready = 'true';
+    })();
+  </script>
+</body>
+</html>

@@ -15,10 +15,20 @@ No build step: load this folder directly.
 
 ```bash
 npm install
-npm test               # unit tests (Node)
-npm run test:browser   # loads the extension in headless Chrome and Firefox
+npm test               # unit tests (Node + jsdom)
+npm run typecheck      # tsc over every // @ts-check file
+npm run test:browser   # runs the extension in headless Chrome and Firefox
 npm run lint           # web-ext lint
 npm run icons          # redraws icons/ from scripts/make-icons.js
+npm run playground     # serves tests/playground.html on http://localhost:8080
 ```
 
-Node 22.2 or newer. `npm run test:browser` uses the Chrome for Testing and Firefox builds that puppeteer downloads to `~/.cache/puppeteer`. Install Firefox with `npx puppeteer browsers install firefox`.
+To try it by hand: run `npm run playground`, open http://localhost:8080/tests/playground.html, click the extension's toolbar button and press "Scan this page once".
+
+Node 22.2 or newer. `npm run test:browser` uses the Chrome for Testing and Firefox builds that puppeteer downloads to `~/.cache/puppeteer`. Install Firefox with `npx puppeteer browsers install firefox`. The Firefox 145 test (the oldest underline path) runs only if that version is there too:
+
+```bash
+npx @puppeteer/browsers install firefox@stable_145.0 --path ~/.cache/puppeteer
+```
+
+The browser tests write tooltip screenshots to `tests/browser/output/`.

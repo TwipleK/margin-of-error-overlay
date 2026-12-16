@@ -304,3 +304,27 @@ These came from checking the spec against current MDN and Chrome docs, and from 
 
 ### Design direction
 - Keep the UI clean and simple, and avoid the generic "AI" look: no stacks of small grey helper text. Every line in the tooltip, popup and banners has to earn its place; remove anything that doesn't help the user understand the number.
+
+## Agreed decisions before milestone 2 (2026-12-16)
+
+These replace parts of §2 and §6.
+
+- **Two tooltip styles, set in the popup ("Tooltip: Simple / Detailed").**
+  - **Simple (default):** a small pill with only the margin, e.g. `±3.1%`. No value, no verdict mark, no graph.
+  - **Detailed:** the value and margin on one line with the game count on the right, then the interval bar (band = range, with the lower and upper bound written under its ends, tick = value, dashed line = reference with its label above), then the verdict sentence with its glyph. "Small sample" / "Very small sample" only when it applies.
+  - Neither style shows the grey caps metric name, the confidence level, a separate range line or a "· · ·" meta string.
+- **Caveats move out of the tooltip** into one sentence in the popup next to the confidence setting: "These ranges cover random noise only. Repeat players and errors in the site's own model add more uncertainty." The "honesty line" setting is dropped.
+- **"Games needed" is dropped** from the tooltip and the code.
+- **Type checking:** `typescript`, `@types/chrome` and `@types/node` are dev dependencies; `npm run typecheck` runs `tsc` over every `// @ts-check` file.
+- **Confidence tiers:** `ok` ≥ 0.85 and `weak` 0.7–0.85 are both annotated by default with the same underline; `lowconf` 0.4–0.7 only with "Show low-confidence matches", as a dashed underline. Headerless tables (§4.2) score 0.75 when exactly one win-rate-like and one sample-like column exist, and 0.55 when it's ambiguous.
+- Number formatting lives in `content/format.js`, the noise filter in `content/detect/noise.js`.
+
+## Implementation notes from milestone 2 (2026-12-16)
+
+Found while testing in real browsers; no behaviour from the spec changed.
+
+- **No `<style>` fallback.** The page-level rules (underline fallback, dimming) are always an adopted constructed stylesheet, so nothing but the overlay host is ever added to the page. Firefox 145 can't read `document.adoptedStyleSheets` through the content script's Xray wrapper; there the sheet is created and adopted with the page's own objects (`wrappedJSObject`). Firefox 162 and Chrome use the normal path.
+- **Underline colour is plain `currentColor`.** Chrome resolves `color-mix(currentColor …)` inside `::highlight()` against the root element, which made the dots invisible on dark sections of a light page.
+- **Hover:** moving from one value straight to the next switches the tooltip at once (no second 150 ms wait), and the 80 ms hide timer is not re-armed by every pointer move.
+- **The list of content scripts** lives in `shared/content-files.js`, shared by the background (and milestone 3's registered scripts) and the browser tests.
+- **Browser tests** click the real toolbar button and the popup's "Scan this page once": in Chrome through puppeteer's `triggerAction`, in Firefox through its browser action and a frame script in the popup. Older Firefox (145) ignores the privileged-access option the Firefox helper needs, so its test loads a copy of the extension that runs the content scripts on `http://localhost` by itself.
