@@ -19,10 +19,12 @@
     'content/detect/text.js',
     'content/detect/noise.js',
     'content/detect/tables.js',
+    'content/detect/proximity.js',
     'content/detect/index.js',
     'content/overlay.js',
     'content/tooltip.js',
     'content/annotate.js',
+    'content/peek.js',
     'content/main.js',
   ];
 

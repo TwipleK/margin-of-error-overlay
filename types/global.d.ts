@@ -27,10 +27,12 @@ interface MarginOverlayNamespace {
   text: typeof import('../content/detect/text.js');
   noise: typeof import('../content/detect/noise.js');
   tables: typeof import('../content/detect/tables.js');
+  proximity: typeof import('../content/detect/proximity.js');
   detect: typeof import('../content/detect/index.js');
   overlay: typeof import('../content/overlay.js');
   tooltip: typeof import('../content/tooltip.js');
   annotate: typeof import('../content/annotate.js');
+  peek: typeof import('../content/peek.js');
 }
 
 declare var MarginOverlay: MarginOverlayNamespace;

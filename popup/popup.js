@@ -166,6 +166,9 @@
     save({ dimInconclusive: dimSwitch.getAttribute('aria-checked') !== 'true' });
   });
 
+  // Macs call the Alt key Option.
+  if (/Mac/.test(navigator.platform)) $('peek-alt').textContent = 'Option';
+
   // ---------------------------------------------------------------- start
 
   settingsStore.loadSettings().then(renderSettings);

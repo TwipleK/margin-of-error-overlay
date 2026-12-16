@@ -30,7 +30,9 @@ const EXPECTED = {
   '01-plain-table.html': ['51.8%', '54.6%', '46.1%', '58.3%', '50.2%'],
   '02-aria-grid.html': ['52.3%', '49.7%', '50.9%', '47.5%'],
   '03-pseudo-table-hashed.html': ['52.4%', '49.1%', '50.6%', '48.8%'],
+  '04-deltas.html': ['52.1%', '+1.3%', '49.4%', '\u22120.6%', '53.0%', '+2.1%', '46.2%', '\u22123.4%'],
   '05-german.html': ['51,2 %', '53,8 %', '47,9 %'],
+  '06-cards.html': ['51.2%', '53.4% WR (812 games)', 'Win rate 48.9%'],
   '07-pick-ban-win.html': ['49.2%', '50.4%', '51.1%'],
   '08-noise.html': [],
   '09-headerless.html': ['51.8%', '54.6%', '46.1%', '58.3%', '50.2%'],
@@ -72,7 +74,7 @@ async function checkScanOnce({ page, scan, name, highlightApi }) {
 
   assert.equal(await scan(), `${EXPECTED_TOTAL} values found`);
   const after = await pageState(page);
-  assert.deepEqual(after.marked, EXPECTED);
+  assert.deepEqual(after.marked, EXPECTED, 'marked after the first scan');
 
   if (highlightApi) {
     assert.equal(after.highlights, EXPECTED_TOTAL, 'every value is in the highlight');
@@ -90,6 +92,18 @@ async function checkScanOnce({ page, scan, name, highlightApi }) {
     clip: { x: 0, y: point.y - 120, width: 520, height: 170 },
   });
 
+  // Peek mode: holding Alt shows a ± badge after every visible value.
+  await page.mouse.move(700, 5);
+  await page.keyboard.down('Alt');
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  const deltas = await page.evaluate(() => /** @type {Element} */ (document.querySelector('#deltas')).getBoundingClientRect().top);
+  await page.screenshot({
+    path: path.join(OUTPUT_DIR, `${name}-peek.png`),
+    captureBeyondViewport: false,
+    clip: { x: 0, y: Math.max(0, deltas - 40), width: 620, height: 200 },
+  });
+  await page.keyboard.up('Alt');
+
   // The page's own tree is untouched: only the overlay host, on <html>, is new.
   const hovered = await pageState(page);
   assert.equal(hovered.bodyElements, before.bodyElements, 'no node was added inside <body>');
@@ -98,7 +112,7 @@ async function checkScanOnce({ page, scan, name, highlightApi }) {
   // Scanning again re-uses the running scripts instead of stacking a second copy.
   assert.equal(await scan({ settings: { tooltipStyle: 'detailed' } }), `${EXPECTED_TOTAL} values found`);
   const again = await pageState(page);
-  assert.deepEqual(again.marked, EXPECTED);
+  assert.deepEqual(again.marked, EXPECTED, 'marked after scanning again');
   if (highlightApi) assert.equal(again.highlights, EXPECTED_TOTAL);
 }
 
@@ -116,6 +130,7 @@ async function screenshotDetailed(page, scan, name) {
   for (const [selector, index, label] of /** @type {const} */ ([
     ['#plain [data-moe]', 1, 'dark'],
     ['#german [data-moe]', 0, 'light'],
+    ['#deltas [data-moe]', 5, 'delta'],
   ])) {
     const point = await hoverValue(page, selector, index);
     await page.screenshot({

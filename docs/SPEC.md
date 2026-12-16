@@ -349,3 +349,9 @@ Implementation notes:
 - After an install or update, open tabs of switched-on sites get the content scripts injected, so they keep working without a reload.
 - Re-scans after page changes wait for 250 ms of quiet (at most 1 s while the page keeps changing) and pause while the tab is hidden.
 - Chrome shrinks text on extension pages to 75 % by default, so the popup and options page set their font on `body`.
+
+## Implementation notes from milestone 4 (2026-12-16)
+
+- **Deltas:** a signed percentage within ±30 in a column whose header names a win rate ("Δ Win Rate") is a "Win rate Δ" change around 0. A larger signed percentage is left alone.
+- **Proximity** looks only outside tables and grids (the table strategy reads those with their headers). It needs a win-rate label nearer to the percentage than any excluded label (pick rate, ban rate, …), no other percentage between them, at most 4 percentages in the block, and a count right next to a sample word. "n", "#" and "count" are too short to trust outside a table header, so here only "games", "matches", "spiele", "partien", "picks", "played" and "sample (size)" count, plus "n = 1,234". Confidence is 0.85 with a full label ("win rate") and 0.75 with "wr" or "win".
+- **Peek badges** sit like a superscript over the end of the value rather than beside it, because tight table columns leave no room to the right. Peek keys offered in the popup: Alt (Option on a Mac), Shift, Ctrl. Pressing any other key while holding it hides the badges, since that's a shortcut.

@@ -89,6 +89,7 @@
 
   const stopWatchingSettings = overlay.settings.onSettingsChanged((next) => {
     settings = next;
+    overlay.peek.hide();
     overlay.annotate.updateSettings(next);
     scan();
   });
@@ -122,6 +123,7 @@
     document.removeEventListener('visibilitychange', onVisibilityChange);
     stopWatchingSettings();
     chrome.runtime.onMessage.removeListener(onMessage);
+    overlay.peek.stop();
     overlay.annotate.destroy();
     overlay.started = false;
   }
@@ -131,4 +133,5 @@
   await scan();
   observer.observe(document.body, { childList: true, subtree: true, characterData: true });
   document.addEventListener('visibilitychange', onVisibilityChange);
+  overlay.peek.start(() => settings);
 })();

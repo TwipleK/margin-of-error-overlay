@@ -59,7 +59,7 @@
     /** @type {Candidate[]} */
     const results = [];
 
-    const strategies = [MarginOverlay.tables.findCandidates];
+    const strategies = [MarginOverlay.tables.findCandidates, MarginOverlay.proximity.findCandidates];
     for (const findCandidates of strategies) {
       for (const candidate of findCandidates(scope, options)) {
         if (candidate.confidence < minimum || claimed.has(candidate.valueElement)) continue;

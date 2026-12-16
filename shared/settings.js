@@ -21,6 +21,8 @@
   'use strict';
 
   const SCHEMA_VERSION = 1;
+  /** Keys offered for peek mode, as KeyboardEvent.key names. */
+  const PEEK_KEYS = ['Alt', 'Shift', 'Control'];
 
   /** @type {Readonly<Settings>} */
   const DEFAULT_SETTINGS = Object.freeze({
@@ -50,7 +52,7 @@
           : DEFAULT_SETTINGS.winRateReference,
       dimInconclusive: typeof s.dimInconclusive === 'boolean' ? s.dimInconclusive : DEFAULT_SETTINGS.dimInconclusive,
       tooltipStyle: s.tooltipStyle === 'detailed' ? 'detailed' : 'simple',
-      peekKey: typeof s.peekKey === 'string' && s.peekKey.length > 0 ? s.peekKey : DEFAULT_SETTINGS.peekKey,
+      peekKey: PEEK_KEYS.includes(/** @type {string} */ (s.peekKey)) ? /** @type {string} */ (s.peekKey) : DEFAULT_SETTINGS.peekKey,
       showLowConfidence: s.showLowConfidence === true,
     };
   }
@@ -87,7 +89,7 @@
     return () => chrome.storage.onChanged.removeListener(listener);
   }
 
-  const api = { DEFAULT_SETTINGS, SCHEMA_VERSION, migrateSettings, loadSettings, saveSettings, onSettingsChanged };
+  const api = { DEFAULT_SETTINGS, SCHEMA_VERSION, PEEK_KEYS, migrateSettings, loadSettings, saveSettings, onSettingsChanged };
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;

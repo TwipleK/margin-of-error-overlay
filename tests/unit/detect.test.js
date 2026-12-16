@@ -20,6 +20,7 @@ const DETECTION_FILES = [
   'content/detect/text.js',
   'content/detect/noise.js',
   'content/detect/tables.js',
+  'content/detect/proximity.js',
   'content/detect/index.js',
 ];
 const sources = DETECTION_FILES.map((file) => fs.readFileSync(path.join(ROOT, file), 'utf8'));
@@ -182,4 +183,39 @@ test('11. a WPA column of plain signed decimals is ignored by automatic detectio
 test('the win-rate reference follows the setting', () => {
   const { candidates } = detect('01-plain-table.html', { winRateReference: 52 });
   assert.equal(candidates[0].metric.reference, 0.52);
+});
+
+test('4. signed changes in a win-rate column get the change metric, around 0', () => {
+  const { summary, candidates } = detect('04-deltas.html');
+  // Column by column: the win rates first, then their changes.
+  assert.deepEqual(
+    summary.map((s) => [s.raw, s.n]),
+    [
+      ['52.1%', 14210],
+      ['49.4%', 9880],
+      ['53.0%', 640],
+      ['46.2%', 2415],
+      ['+1.3%', 14210],
+      ['\u22120.6%', 9880],
+      ['+2.1%', 640],
+      ['\u22123.4%', 2415],
+    ]
+  );
+  const change = candidates.find((c) => c.token.raw === '+1.3%');
+  assert.deepEqual(plain(change?.metric), { name: 'Win rate \u0394', valueType: 'change', reference: 0, scale: 'percent' });
+  assert.equal(candidates.find((c) => c.token.raw === '52.1%')?.metric.valueType, 'rate');
+});
+
+test('6. cards: label + value + games outside tables', () => {
+  const { summary, candidates } = detect('06-cards.html');
+  assert.deepEqual(
+    summary.map((s) => [s.raw, s.n]),
+    [
+      ['51.2%', 123456],
+      ['53.4%', 812],
+      ['48.9%', 2045],
+    ]
+  );
+  assert.ok(candidates.every((c) => c.strategy === 'proximity'));
+  assert.ok(candidates.every((c) => c.confidence >= 0.7));
 });

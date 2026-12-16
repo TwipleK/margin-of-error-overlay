@@ -38,6 +38,8 @@
   const MIN_ROWS_WITHOUT_HEADER = 5;
   /** Share of body rows that must parse for a column to count as win rates or game counts. */
   const MIN_PARSED_SHARE = 0.6;
+  /** Signed percentages beyond this aren't win-rate changes (a +45% would be something else). */
+  const MAX_DELTA = 30;
   /** Classifying columns looks at this many rows; a 2,000-row table needs no more evidence. */
   const CLASSIFY_SAMPLE_ROWS = 60;
   const HEADERLESS_CONFIDENCE = 0.75;
@@ -231,6 +233,7 @@
    * @property {number} midPercentShare  Rows holding a percentage between 20 and 80 (win-rate territory).
    * @property {number} countShare  Rows holding a whole count ≥ 1 and no percentage.
    * @property {number} bigCountShare  Rows holding a count ≥ 10.
+   * @property {number} deltaShare  Rows holding a signed percentage within ±30 ("+2.1%").
    */
 
   /**
@@ -250,6 +253,7 @@
       let midPercents = 0;
       let counts = 0;
       let bigCounts = 0;
+      let deltas = 0;
       for (const row of sample) {
         const cell = row[index];
         if (!cell) continue;
@@ -259,6 +263,10 @@
         if (percent && percent.kind === 'percent' && percent.value <= 100) {
           percents++;
           if (percent.value >= 20 && percent.value <= 80) midPercents++;
+          continue;
+        }
+        if (percent && percent.kind === 'delta' && Math.abs(percent.value) <= MAX_DELTA) {
+          deltas++;
           continue;
         }
         const count = parse.parseCount(cellText, { lang });
@@ -276,6 +284,7 @@
         midPercentShare: share(midPercents),
         countShare: share(counts),
         bigCountShare: share(bigCounts),
+        deltaShare: share(deltas),
       });
     }
     return facts;
@@ -319,9 +328,10 @@
   function chooseColumns(model, lang) {
     const facts = columnFacts(model, lang);
 
-    // With headers: a win-rate label over percentages, and a sample label over counts.
+    // With headers: a win-rate label over percentages (or over changes like "+2.1%"),
+    // and a sample label over counts.
     const valueColumns = facts.filter(
-      (f) => f.label && f.label.winRate > 0 && !headerForbidsWinRate(f) && f.percentShare >= MIN_PARSED_SHARE
+      (f) => f.label && f.label.winRate > 0 && !headerForbidsWinRate(f) && f.percentShare + f.deltaShare >= MIN_PARSED_SHARE
     );
     const sampleColumns = facts.filter((f) => f.label && f.label.sample > 0 && f.countShare >= MIN_PARSED_SHARE);
     /** @type {ColumnPair[]} */
@@ -330,7 +340,7 @@
       const sample = bestSampleColumn(sampleColumns, value.index, (f) => f.label?.sample ?? 0);
       if (!sample || !value.label || !sample.label) continue;
       const keywordScore = 0.5 + 0.25 * value.label.winRate + 0.25 * sample.label.sample;
-      const dataScore = Math.min(value.percentShare, sample.countShare) >= 0.9 ? 1 : 0.9;
+      const dataScore = Math.min(value.percentShare + value.deltaShare, sample.countShare) >= 0.9 ? 1 : 0.9;
       pairs.push({ valueColumn: value.index, sampleColumn: sample.index, confidence: keywordScore * dataScore });
     }
     if (pairs.length > 0 || model.rows.length < MIN_ROWS_WITHOUT_HEADER) return pairs;
@@ -364,6 +374,24 @@
   }
 
   /**
+   * The metric automatically detected win-rate changes ("+2.1%") get.
+   * @type {Readonly<Metric>}
+   */
+  const WIN_RATE_CHANGE_METRIC = Object.freeze({ name: 'Win rate \u0394', valueType: 'change', reference: 0, scale: 'percent' });
+
+  /**
+   * The built-in metric for a percentage found next to a win-rate label.
+   * @param {NumberToken} token
+   * @param {Settings} settings
+   * @returns {Metric | null}  null for values that are neither a win rate nor a plausible change.
+   */
+  function metricForToken(token, settings) {
+    if (token.kind === 'percent' && token.value <= 100) return winRateMetric(settings);
+    if (token.kind === 'delta' && Math.abs(token.value) <= MAX_DELTA) return { ...WIN_RATE_CHANGE_METRIC };
+    return null;
+  }
+
+  /**
    * Win rate + game count pairs in all tables inside the scope.
    * @param {Element} scope
    * @param {{ settings: Settings }} options
@@ -371,7 +399,6 @@
    */
   function findCandidates(scope, options) {
     const { parse, text, noise } = MarginOverlay;
-    const metric = winRateMetric(options.settings);
     /** @type {Candidate[]} */
     const candidates = [];
 
@@ -388,8 +415,8 @@
           const valueText = text.textOf(valueCell);
           if (noise.mentionsNoise(valueText, columnLabel)) continue;
           const token = parse.parsePercent(valueText);
-          // Signed changes ("+2.1%") in a win-rate column are handled in milestone 4.
-          if (!token || token.kind !== 'percent') continue;
+          const metric = token && metricForToken(token, options.settings);
+          if (!token || !metric) continue;
           const count = parse.parseCount(text.textOf(sampleCell), { lang });
           if (!count) continue;
 
@@ -415,7 +442,7 @@
     return candidates;
   }
 
-  const api = { findCandidates, findTableModels, chooseColumns };
+  const api = { findCandidates, findTableModels, chooseColumns, metricForToken };
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;
