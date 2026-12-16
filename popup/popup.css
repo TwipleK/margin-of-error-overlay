@@ -171,9 +171,11 @@ hr {
 .number input:invalid { border-color: #b26516; }
 
 /* Buttons */
+.buttons { display: flex; gap: 8px; }
+.buttons:has(> .button:not([hidden])) { margin-top: 10px; }
+
 .button {
-  width: 100%;
-  margin-top: 10px;
+  flex: 1;
   padding: 7px 10px;
   border: 1px solid var(--line);
   border-radius: 7px;
@@ -195,6 +197,26 @@ hr {
   text-underline-offset: 2px;
   cursor: pointer;
 }
+
+/* Rules on this site */
+#rules { margin-top: 14px; }
+
+.rule-list { margin: 0; padding: 0; list-style: none; }
+
+.rule-list li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 5px 0;
+  border-top: 1px solid var(--line);
+}
+
+.rule-name, .rule-scope { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rule-name { flex: none; max-width: 45%; }
+/* A long page path gives way before the name does. */
+.rule-scope { flex: 1; min-width: 0; color: var(--muted); }
+
+footer { margin-top: 14px; }
 
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .segmented input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 1px; }

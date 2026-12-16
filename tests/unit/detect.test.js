@@ -19,6 +19,7 @@ const DETECTION_FILES = [
   'content/format.js',
   'content/detect/text.js',
   'content/detect/noise.js',
+  'content/detect/taught.js',
   'content/detect/tables.js',
   'content/detect/proximity.js',
   'content/detect/index.js',
@@ -37,18 +38,28 @@ function plain(value) {
 }
 
 /**
+ * The fixture in jsdom with the detection scripts loaded.
  * @param {string} fixture  File name in tests/fixtures.
- * @param {Partial<Settings>} [settingsPatch]
  */
-function detect(fixture, settingsPatch = {}) {
+function load(fixture) {
   const html = fs.readFileSync(path.join(ROOT, 'tests', 'fixtures', fixture), 'utf8');
   const dom = new JSDOM(html, { runScripts: 'outside-only', url: `http://localhost/${fixture}` });
   for (const source of sources) dom.window.eval(source);
   const api = /** @type {MarginOverlayNamespace} */ (/** @type {any} */ (dom.window).MarginOverlay);
+  return { document: dom.window.document, api };
+}
+
+/**
+ * @param {string} fixture  File name in tests/fixtures.
+ * @param {Partial<Settings>} [settingsPatch]
+ * @param {Rule[]} [rules]
+ */
+function detect(fixture, settingsPatch = {}, rules = []) {
+  const { document, api } = load(fixture);
   const settings = { ...DEFAULT_SETTINGS, ...settingsPatch };
-  const candidates = api.detect.detectCandidates(dom.window.document.body, { settings });
+  const candidates = api.detect.detectCandidates(document.body, { settings, rules });
   return {
-    document: dom.window.document,
+    document,
     candidates,
     summary: plain(candidates.map((c) => ({
       raw: c.token.raw,
@@ -218,4 +229,63 @@ test('6. cards: label + value + games outside tables', () => {
   );
   assert.ok(candidates.every((c) => c.strategy === 'proximity'));
   assert.ok(candidates.every((c) => c.confidence >= 0.7));
+});
+
+/**
+ * What teach mode would store after clicking these two elements.
+ * @param {string} fixture
+ * @param {string} valueSelector
+ * @param {string} sampleSelector
+ * @param {Metric} metric
+ * @returns {Rule}
+ */
+function teachRule(fixture, valueSelector, sampleSelector, metric) {
+  const { document, api } = load(fixture);
+  const shape = api.taught.deriveShape(
+    /** @type {Element} */ (document.querySelector(valueSelector)),
+    /** @type {Element} */ (document.querySelector(sampleSelector))
+  );
+  assert.ok(shape);
+  return plain({ id: 'r', hostname: 'localhost', pathPattern: '*', ...shape, metric, createdAt: 0, version: 1 });
+}
+
+const WPA = { name: 'WPA', valueType: /** @type {const} */ ('change'), reference: 0, scale: /** @type {const} */ ('percent') };
+
+test('11. teaching one WPA cell finds the whole column, with stable selectors', () => {
+  const rule = teachRule('11-wpa.html', '#wpa tbody tr:nth-child(2) td:nth-child(2)', '#wpa tbody tr:nth-child(2) td:nth-child(3)', WPA);
+  assert.deepEqual([rule.rowSelector, rule.valuePath, rule.nPath], ['#wpa > tbody > tr', ':scope > td:nth-of-type(2)', ':scope > td:nth-of-type(3)']);
+
+  const { summary, candidates } = detect('11-wpa.html', {}, [rule]);
+  assert.deepEqual(summary.map((s) => [s.raw, s.n]), [['+0.8', 640], ['\u22121.2', 1210], ['+2.80', 1500], ['\u22122.09', 980]]);
+  assert.ok(candidates.every((c) => c.strategy === 'rule' && c.metric.name === 'WPA'));
+});
+
+test('3. a rule on hashed class names uses structure instead of the hashes', () => {
+  const rule = teachRule('03-pseudo-table-hashed.html', '#pseudo > div:nth-child(3) > div:nth-child(2)', '#pseudo > div:nth-child(3) > div:nth-child(3)', {
+    name: 'WR',
+    valueType: 'rate',
+    reference: 0.5,
+    scale: 'percent',
+  });
+  assert.equal(rule.rowSelector, '#pseudo > div');
+  assert.ok(!/css-|sc-|kJhGfD/.test(rule.rowSelector));
+  const { summary } = detect('03-pseudo-table-hashed.html', {}, [rule]);
+  assert.deepEqual(summary.map((s) => [s.raw, s.n]), [['52.4%', 1500], ['49.1%', 842], ['50.6%', 2300], ['48.8%', 310]]);
+});
+
+test('rules come first: a taught metric replaces the automatic one for the same value', () => {
+  const rule = teachRule('01-plain-table.html', '#plain tbody tr:nth-child(1) td:nth-child(3)', '#plain tbody tr:nth-child(1) td:nth-child(4)', {
+    name: 'Win rate vs 52%',
+    valueType: 'rate',
+    reference: 0.52,
+    scale: 'percent',
+  });
+  const { candidates } = detect('01-plain-table.html', {}, [rule]);
+  assert.equal(candidates.length, 5);
+  assert.ok(candidates.every((c) => c.strategy === 'rule' && c.metric.reference === 0.52));
+});
+
+test('a damaged selector in an imported rule finds nothing instead of throwing', () => {
+  const rule = { ...teachRule('11-wpa.html', '#wpa tbody tr td:nth-child(2)', '#wpa tbody tr td:nth-child(3)', WPA), rowSelector: 'tr[[' };
+  assert.deepEqual(detect('11-wpa.html', {}, [rule]).summary, []);
 });

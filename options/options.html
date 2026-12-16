@@ -9,7 +9,20 @@
   <main>
     <h1>Margin of Error Overlay</h1>
 
-    <section id="rules-section"></section>
+    <section>
+      <h2>Your rules</h2>
+      <p id="no-rules" class="muted" hidden>No rules yet. Open the popup on a stats page and press Teach a value.</p>
+      <table id="rule-table" class="rules" hidden>
+        <thead><tr><th>Site</th><th>Pages</th><th>Name</th><th>Compared with</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+        <tbody id="rule-rows"></tbody>
+      </table>
+      <div class="actions">
+        <button id="export" class="button" type="button">Export rules</button>
+        <button id="import" class="button" type="button">Import rules</button>
+        <input id="import-file" type="file" accept="application/json,.json" hidden>
+      </div>
+      <p id="rules-message" class="message" role="status"></p>
+    </section>
 
     <section>
       <h2>Matching</h2>
@@ -20,6 +33,7 @@
     </section>
   </main>
   <script src="../shared/settings.js"></script>
+  <script src="../shared/rules.js"></script>
   <script src="options.js"></script>
 </body>
 </html>

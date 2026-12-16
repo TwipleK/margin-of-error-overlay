@@ -1,7 +1,7 @@
 // @ts-check
 /**
- * The toolbar popup: the per-site switch, "Scan this page once", the status
- * line and the settings.
+ * The toolbar popup: the per-site switch, "Scan this page once", teach mode
+ * and this site's rules, the status line and the settings.
  */
 'use strict';
 
@@ -9,6 +9,7 @@
   const { MESSAGES } = MarginOverlay.messages;
   const settingsStore = MarginOverlay.settings;
   const sites = MarginOverlay.sites;
+  const rulesStore = MarginOverlay.rules;
 
   /** How long to wait for a freshly started page to report its status. */
   const STATUS_WAIT_MS = 4000;
@@ -18,6 +19,9 @@
   const siteSwitch = /** @type {HTMLButtonElement} */ ($('site-switch'));
   const statusLine = $('status');
   const scanButton = /** @type {HTMLButtonElement} */ ($('scan-once'));
+  const teachButton = /** @type {HTMLButtonElement} */ ($('teach'));
+  const rulesBlock = $('rules');
+  const ruleList = $('rule-list');
   const referenceInput = /** @type {HTMLInputElement} */ ($('reference'));
   const dimSwitch = /** @type {HTMLButtonElement} */ ($('dim'));
 
@@ -34,6 +38,7 @@
     active = on;
     siteSwitch.setAttribute('aria-checked', String(on));
     scanButton.hidden = on || !pattern;
+    teachButton.hidden = !pattern;
   }
 
   /**
@@ -47,7 +52,11 @@
     statusLine.hidden = false;
     const found = status.annotated;
     statusLine.classList.toggle('empty', found === 0);
-    statusLine.textContent = found === 0 ? 'No win rates found on this page.' : `${found} value${found === 1 ? '' : 's'} found`;
+    const fromRules = status.byStrategy.rule;
+    statusLine.textContent =
+      found === 0
+        ? 'No win rates found on this page.'
+        : `${found} value${found === 1 ? '' : 's'} found` + (fromRules ? `, ${fromRules} from your rules` : '');
   }
 
   /** @param {string} text */
@@ -79,6 +88,16 @@
       await new Promise((resolve) => setTimeout(resolve, 150));
     }
     return null;
+  }
+
+  /** Scans again and returns the new status, or null without content scripts. */
+  async function rescan() {
+    if (tab?.id === undefined) return null;
+    try {
+      return (await chrome.tabs.sendMessage(tab.id, { type: MESSAGES.RESCAN })) ?? null;
+    } catch {
+      return null;
+    }
   }
 
   siteSwitch.addEventListener('click', async () => {
@@ -118,6 +137,70 @@
     }
   });
 
+  // ---------------------------------------------------------------- teach + rules
+
+  /**
+   * Teach mode runs in the page; the popup closes, because the next click goes to the page anyway.
+   * @param {string} [editRuleId]
+   */
+  async function startTeach(editRuleId) {
+    if (tab?.id === undefined) return;
+    teachButton.disabled = true;
+    try {
+      const response = await chrome.runtime.sendMessage({ type: MESSAGES.TEACH, tabId: tab.id, editRuleId });
+      if (response?.error) throw new Error(response.error);
+      window.close();
+    } catch (error) {
+      renderError(`Can't teach on this page: ${error instanceof Error ? error.message : error}`);
+    } finally {
+      teachButton.disabled = false;
+    }
+  }
+
+  teachButton.addEventListener('click', () => startTeach());
+
+  /**
+   * @param {string} text
+   * @param {() => void} onClick
+   */
+  function linkButton(text, onClick) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'link';
+    button.textContent = text;
+    button.addEventListener('click', onClick);
+    return button;
+  }
+
+  async function renderRules() {
+    const host = pattern && sites.hostOfPattern(pattern);
+    const rules = host ? (await rulesStore.loadRules()).filter((rule) => rule.hostname === host) : [];
+    rulesBlock.hidden = rules.length === 0;
+    ruleList.replaceChildren(
+      ...rules.map((rule) => {
+        const item = document.createElement('li');
+        const name = Object.assign(document.createElement('span'), { className: 'rule-name', textContent: rule.metric.name });
+        const scope = Object.assign(document.createElement('span'), { className: 'rule-scope', textContent: rulesStore.describeScope(rule) });
+        item.append(
+          name,
+          scope,
+          linkButton('Edit', () => startTeach(rule.id)),
+          linkButton('Delete', async () => {
+            await rulesStore.deleteRule(rule.id);
+            renderRules();
+            renderStatus(await rescan());
+          })
+        );
+        return item;
+      })
+    );
+  }
+
+  $('open-options').addEventListener('click', () => {
+    chrome.runtime.openOptionsPage();
+    window.close();
+  });
+
   async function initSite() {
     [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     pattern = sites.sitePatternFor(tab?.url);
@@ -130,6 +213,7 @@
     siteLabel.replaceChildren('Active on ', Object.assign(document.createElement('b'), { textContent: sites.hostOfPattern(pattern) }));
     renderSite(await chrome.permissions.contains({ origins: [pattern] }));
     renderStatus(await readStatus());
+    await renderRules();
   }
 
   // ---------------------------------------------------------------- settings

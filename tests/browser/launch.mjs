@@ -277,7 +277,8 @@ export async function chromeWithPopup(browser, page, use) {
     await popup.waitForSelector('#site-switch');
     return await use(popup);
   } finally {
-    await popup.close();
+    // The popup may have closed itself (teach mode does).
+    if (!popup.isClosed()) await popup.close();
     await page.bringToFront();
   }
 }

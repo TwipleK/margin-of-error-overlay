@@ -49,7 +49,7 @@
   /**
    * Finds every value worth annotating inside the scope.
    * @param {Element} scope  document.body for a full scan, or a changed part of the page.
-   * @param {{ settings: Settings }} options
+   * @param {{ settings: Settings, rules?: Rule[] }} options  rules: the taught rules for this page.
    * @returns {Candidate[]}
    */
   function detectCandidates(scope, options) {
@@ -59,7 +59,7 @@
     /** @type {Candidate[]} */
     const results = [];
 
-    const strategies = [MarginOverlay.tables.findCandidates, MarginOverlay.proximity.findCandidates];
+    const strategies = [MarginOverlay.taught.findCandidates, MarginOverlay.tables.findCandidates, MarginOverlay.proximity.findCandidates];
     for (const findCandidates of strategies) {
       for (const candidate of findCandidates(scope, options)) {
         if (candidate.confidence < minimum || claimed.has(candidate.valueElement)) continue;

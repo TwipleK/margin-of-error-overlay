@@ -17,8 +17,14 @@
       <button id="site-switch" class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="site-label"></button>
     </div>
     <p id="status" class="status" role="status" hidden></p>
-    <button id="scan-once" class="button" type="button" hidden>Scan this page once</button>
-    <div id="site-extra"></div>
+    <div class="buttons">
+      <button id="scan-once" class="button" type="button" hidden>Scan this page once</button>
+      <button id="teach" class="button" type="button" hidden>Teach a value</button>
+    </div>
+    <div id="rules" hidden>
+      <h2>Your rules here</h2>
+      <ul id="rule-list" class="rule-list"></ul>
+    </div>
   </section>
 
   <hr>
@@ -61,12 +67,16 @@
       </div>
     </div>
 
-    <div id="settings-extra"></div>
   </section>
+
+  <footer>
+    <button id="open-options" class="link" type="button">All rules and options</button>
+  </footer>
 
   <script src="../shared/messages.js"></script>
   <script src="../shared/settings.js"></script>
   <script src="../shared/sites.js"></script>
+  <script src="../shared/rules.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

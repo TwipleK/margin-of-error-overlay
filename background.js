@@ -9,7 +9,7 @@
  * - Keeps one content script registration per site the user switched on, in
  *   step with the granted host permissions. This lives here rather than in the
  *   popup because Firefox may close the popup while the permission prompt is open.
- * - "Scan this page once" through activeTab.
+ * - "Scan this page once" and teach mode through activeTab.
  * - The toolbar badge and the Alt+Shift+M shortcut.
  */
 'use strict';
@@ -50,6 +50,28 @@ async function injectOrRescan(tabId) {
 async function scanOnce(tabId) {
   await injectOrRescan(tabId);
   return { ok: true };
+}
+
+/**
+ * Teach mode in a tab (through activeTab, like "Scan this page once"). Freshly
+ * injected scripts need a moment before they listen, so the message is retried.
+ * @param {number} tabId
+ * @param {string | undefined} editRuleId  A stored rule to edit instead of teaching a new one.
+ * @returns {Promise<{ ok: true }>}
+ */
+async function teach(tabId, editRuleId) {
+  await injectOrRescan(tabId);
+  const deadline = Date.now() + 4000;
+  while (Date.now() < deadline) {
+    try {
+      const response = await chrome.tabs.sendMessage(tabId, { type: MESSAGES.START_TEACH, editRuleId });
+      if (response?.ok) return { ok: true };
+    } catch {
+      // Not listening yet.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  throw new Error("The page didn't respond.");
 }
 
 // ------------------------------------------------------------------ per-site registrations
@@ -204,6 +226,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   switch (message?.type) {
     case MESSAGES.SCAN_ONCE:
       work = scanOnce(message.tabId);
+      break;
+    case MESSAGES.TEACH:
+      work = teach(message.tabId, message.editRuleId);
       break;
     case MESSAGES.GET_ENVIRONMENT:
       work = environment();

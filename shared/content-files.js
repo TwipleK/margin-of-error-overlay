@@ -13,11 +13,13 @@
     'shared/messages.js',
     'shared/settings.js',
     'shared/keywords.js',
+    'shared/rules.js',
     'content/parse.js',
     'content/stats.js',
     'content/format.js',
     'content/detect/text.js',
     'content/detect/noise.js',
+    'content/detect/taught.js',
     'content/detect/tables.js',
     'content/detect/proximity.js',
     'content/detect/index.js',
@@ -25,6 +27,7 @@
     'content/tooltip.js',
     'content/annotate.js',
     'content/peek.js',
+    'content/teach.js',
     'content/main.js',
   ];
 

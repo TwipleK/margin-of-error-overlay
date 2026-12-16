@@ -10,6 +10,7 @@ type TextPosition = import('../content/detect/text.js').TextPosition;
 type Notation = import('../content/format.js').Notation;
 type Candidate = import('../content/detect/index.js').Candidate;
 type Annotation = import('../content/annotate.js').Annotation;
+type Rule = import('../shared/rules.js').Rule;
 
 // The namespace every content script attaches to (see content/namespace.js).
 // Each module also assigns module.exports when Node loads it, which is what lets
@@ -28,11 +29,14 @@ interface MarginOverlayNamespace {
   noise: typeof import('../content/detect/noise.js');
   tables: typeof import('../content/detect/tables.js');
   proximity: typeof import('../content/detect/proximity.js');
+  taught: typeof import('../content/detect/taught.js');
+  rules: typeof import('../shared/rules.js');
   detect: typeof import('../content/detect/index.js');
   overlay: typeof import('../content/overlay.js');
   tooltip: typeof import('../content/tooltip.js');
   annotate: typeof import('../content/annotate.js');
   peek: typeof import('../content/peek.js');
+  teach: typeof import('../content/teach.js');
 }
 
 declare var MarginOverlay: MarginOverlayNamespace;

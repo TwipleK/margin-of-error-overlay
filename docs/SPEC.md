@@ -355,3 +355,16 @@ Implementation notes:
 - **Deltas:** a signed percentage within ±30 in a column whose header names a win rate ("Δ Win Rate") is a "Win rate Δ" change around 0. A larger signed percentage is left alone.
 - **Proximity** looks only outside tables and grids (the table strategy reads those with their headers). It needs a win-rate label nearer to the percentage than any excluded label (pick rate, ban rate, …), no other percentage between them, at most 4 percentages in the block, and a count right next to a sample word. "n", "#" and "count" are too short to trust outside a table header, so here only "games", "matches", "spiele", "partien", "picks", "played" and "sample (size)" count, plus "n = 1,234". Confidence is 0.85 with a full label ("win rate") and 0.75 with "wr" or "win".
 - **Peek badges** sit like a superscript over the end of the value rather than beside it, because tight table columns leave no room to the right. Peek keys offered in the popup: Alt (Option on a Mac), Shift, Ctrl. Pressing any other key while holding it hides the badges, since that's a shortcut.
+
+## Implementation notes from milestone 5 (2026-12-16)
+
+- **Starting teach mode:** the popup's "Teach a value" button works on any page, including sites that are off, through activeTab (like "Scan this page once"). The popup closes, because the next click goes to the page.
+- **Teach panel:** sits at the bottom of the window, since the top of a stats page is usually the header people need. It has three steps:
+  1. Click the value.
+  2. Click its count.
+  3. A short form: name, type (rate / change around 0), compare with (nothing / 50% or 0 / another number), how values are written (percent / fraction), and use on (pages like this one / the whole site).
+
+  The form is prefilled from the column header and what the matched values look like. While picking, page clicks are blocked in the capture phase. Escape cancels.
+- **Stored rule:** a row selector plus `:scope > …:nth-of-type()` paths. The row selector stops at the nearest hand-written id, and generated class names (hashes, CSS-in-JS) are left out. "Pages like this one" is the current path with id-like segments (numbers, hashes) replaced by `*`.
+- **Editing:** "Edit" in the popup reopens step 3 for the rule on its own site, with the live preview. The options page lists every rule with Delete, Export and Import. An import adds to the stored rules and replaces any with the same id; incomplete rules in the file are skipped and counted.
+- **Where rules live:** taught rules are stored in `storage.local` (no sync quota) under `rules: { schemaVersion, rules }`.

@@ -9,8 +9,10 @@
   const MESSAGES = Object.freeze({
     /** popup → content: counts of annotated values by strategy. */
     GET_STATUS: 'getStatus',
-    /** popup → content: start teach mode. */
+    /** background → content: start teach mode. Payload: { editRuleId? }. */
     START_TEACH: 'startTeach',
+    /** popup → background: start the content scripts if needed, then teach mode. Payload: { tabId, editRuleId? }. */
+    TEACH: 'teach',
     /** popup or background → content: detect and annotate again. */
     RESCAN: 'rescan',
     /** popup → background: inject the content scripts into the active tab once, via activeTab. Payload: { tabId }. */

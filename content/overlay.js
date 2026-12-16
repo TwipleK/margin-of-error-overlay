@@ -53,7 +53,17 @@
     shadow = null;
   }
 
-  const api = { overlayRoot, addOverlayStyle, removeOverlay, HOST_TAG };
+  /**
+   * True when the event happened inside our overlay (the teach banner), so
+   * page-level listeners should leave it alone.
+   * @param {Event} event
+   * @returns {boolean}
+   */
+  function isOverlayEvent(event) {
+    return host !== null && event.composedPath().includes(host);
+  }
+
+  const api = { overlayRoot, addOverlayStyle, removeOverlay, isOverlayEvent, HOST_TAG };
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;

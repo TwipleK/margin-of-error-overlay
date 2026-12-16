@@ -44,7 +44,8 @@
 
   async function scan() {
     clearTimers();
-    const candidates = overlay.detect.detectCandidates(document.body, { settings });
+    const rules = overlay.rules.rulesForLocation(await overlay.rules.loadRules(), location);
+    const candidates = overlay.detect.detectCandidates(document.body, { settings, rules });
     status = overlay.annotate.replaceAll(candidates);
     chrome.runtime.sendMessage({ type: MESSAGES.SET_BADGE, count: status.annotated }).catch(() => {});
     return status;
@@ -94,6 +95,8 @@
     scan();
   });
 
+  const stopWatchingRules = overlay.rules.onRulesChanged(() => scan());
+
   /**
    * @param {any} message
    * @param {chrome.runtime.MessageSender} _sender
@@ -111,6 +114,10 @@
         stop();
         sendResponse({ ok: true });
         return false;
+      case MESSAGES.START_TEACH:
+        overlay.teach.start({ editRuleId: message.editRuleId, onDone: () => scan(), settings: () => settings });
+        sendResponse({ ok: true });
+        return false;
       default:
         return false;
     }
@@ -122,6 +129,8 @@
     observer.disconnect();
     document.removeEventListener('visibilitychange', onVisibilityChange);
     stopWatchingSettings();
+    stopWatchingRules();
+    overlay.teach.cancel();
     chrome.runtime.onMessage.removeListener(onMessage);
     overlay.peek.stop();
     overlay.annotate.destroy();
