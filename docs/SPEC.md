@@ -290,7 +290,7 @@ These came from checking the spec against current MDN and Chrome docs, and from 
 - The toggle shortcut is `Alt+Shift+M` (`Ctrl+Shift+M` is taken in both browsers). Turning a site off always works. Turning it on calls `permissions.request()` straight away, which Firefox allows from a shortcut. If Chrome refuses, the extension opens the popup (`action.openPopup()`, Chrome 127+) so the user can flip the switch there.
 - "Games needed" at ±0.5 is decided per metric: if every matched value of that rule or column on the page is within ±2, the target is ±0.5 and the line shows only when the margin is above 0.5. Otherwise the target is ±1.
 - Elements get `data-moe-verdict` as well as `data-moe`, because the dim rule needs it.
-- The page stylesheet is a constructed sheet in `document.adoptedStyleSheets`, so no node goes into the page. If the Firefox content-script sandbox refuses that, a `<style>` element next to the overlay host is used instead.
+- The page stylesheet is a constructed sheet in `document.adoptedStyleSheets`, so no node goes into the page. (The `<style>` fallback planned here was dropped in milestone 2, see the implementation notes below.)
 - Peek badges show `%` only if the page writes `%`.
 - Top frame only (no iframes).
 - "Per site" means the exact origin: `https://u.gg` and `https://www.u.gg` are switched on separately.
@@ -328,3 +328,24 @@ Found while testing in real browsers; no behaviour from the spec changed.
 - **Hover:** moving from one value straight to the next switches the tooltip at once (no second 150 ms wait), and the 80 ms hide timer is not re-armed by every pointer move.
 - **The list of content scripts** lives in `shared/content-files.js`, shared by the background (and milestone 3's registered scripts) and the browser tests.
 - **Browser tests** click the real toolbar button and the popup's "Scan this page once": in Chrome through puppeteer's `triggerAction`, in Firefox through its browser action and a frame script in the popup. Older Firefox (145) ignores the privileged-access option the Firefox helper needs, so its test loads a copy of the extension that runs the content scripts on `http://localhost` by itself.
+
+## Agreed decisions for milestone 3 (2026-12-16)
+
+Approved with the popup mockup:
+
+- Settings are always visible in the popup, under the site switch.
+- The status line is only "132 values found" (or "No win rates found on this page."). From milestone 5 it adds how many came from taught rules, only when any did.
+- "Scan this page once" shows only while the site is off.
+- The header shows only the extension name; the host name is in "Active on lolalytics.com".
+- "Show low-confidence matches" lives on the options page, not in the popup.
+- The win-rate reference is a plain number field (default 50 %).
+- The dim setting is labelled "Dim values too close to call".
+- Toolbar badge: the count when above 0, "999+" above 999, neutral grey. It also shows after "Scan this page once" and clears when the tab loads a new page.
+- Switching a site off removes every mark from its open tabs at once, without a reload.
+
+Implementation notes:
+
+- "A site" is scheme + host name; match patterns have no port, so `localhost:8080` and `localhost:3000` are one site.
+- After an install or update, open tabs of switched-on sites get the content scripts injected, so they keep working without a reload.
+- Re-scans after page changes wait for 250 ms of quiet (at most 1 s while the page keeps changing) and pause while the tab is hidden.
+- Chrome shrinks text on extension pages to 75 % by default, so the popup and options page set their font on `body`.

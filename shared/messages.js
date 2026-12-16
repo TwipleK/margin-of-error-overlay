@@ -17,6 +17,8 @@
     SCAN_ONCE: 'scanOnce',
     /** content → background: show the number of annotated values on the toolbar icon. Payload: { count }. */
     SET_BADGE: 'setBadge',
+    /** background → content: the site was switched off; remove everything. */
+    DEACTIVATE: 'deactivate',
     /** content → background: browser facts a content script can't read itself (see background.js). */
     GET_ENVIRONMENT: 'getEnvironment',
   });

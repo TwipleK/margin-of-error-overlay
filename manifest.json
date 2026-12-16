@@ -14,6 +14,7 @@
     "scripts": [
       "shared/messages.js",
       "shared/content-files.js",
+      "shared/sites.js",
       "background.js"
     ]
   },

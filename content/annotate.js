@@ -355,7 +355,28 @@
     MarginOverlay.overlay.removeOverlay();
   }
 
-  const api = { init, replaceAll, clearAll, destroy };
+  /**
+   * Applies changed settings to the page rules; the caller re-scans for the rest.
+   * @param {Settings} next
+   */
+  function updateSettings(next) {
+    settings = next;
+    hideNow();
+    installPageStyle();
+  }
+
+  /**
+   * Every current annotation, in page order. Used by peek mode.
+   * @returns {Annotation[]}
+   */
+  function allAnnotations() {
+    /** @type {Annotation[]} */
+    const list = [];
+    for (const element of document.querySelectorAll('[data-moe]')) list.push(...(annotations.get(element) ?? []));
+    return list;
+  }
+
+  const api = { init, replaceAll, clearAll, destroy, updateSettings, allAnnotations };
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;

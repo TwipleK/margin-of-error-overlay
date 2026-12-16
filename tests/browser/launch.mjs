@@ -32,7 +32,7 @@ export const FIREFOX_UUID = '6d0c6c38-3a0b-4c5e-9d64-1f2a7e0b5c11';
  */
 
 /**
- * @param {{ executablePath?: string }} [options]
+ * @param {{ executablePath?: string, extensionDir?: string }} [options]
  * @returns {Promise<LaunchedBrowser>}
  */
 export async function launchChrome(options = {}) {
@@ -48,7 +48,7 @@ export async function launchChrome(options = {}) {
     browser: 'chrome',
     headless: true,
     pipe: true,
-    enableExtensions: [EXTENSION_DIR],
+    enableExtensions: [options.extensionDir ?? EXTENSION_DIR],
     executablePath: options.executablePath,
     userDataDir,
   });
@@ -106,6 +106,8 @@ export async function launchFirefox(options = {}) {
     env: { ...process.env, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: '1' },
     extraPrefsFirefox: {
       'extensions.webextensions.uuids': JSON.stringify({ [GECKO_ID]: FIREFOX_UUID }),
+      // Grants optional permissions without the prompt, which a headless test can't click.
+      'extensions.webextOptionalPermissionPrompts': false,
     },
   });
   const close = () => browser.close();
@@ -248,16 +250,17 @@ export async function hoverValue(page, selector, index = 0) {
   return point;
 }
 
-// ------------------------------------------------------------------ "Scan this page once"
+// ------------------------------------------------------------------ the toolbar popup
 
 /**
- * Clicks the toolbar button on the page, then "Scan this page once" in the popup.
+ * Clicks the toolbar button on the page and hands the opened popup to `use`.
+ * @template T
  * @param {import('puppeteer').Browser} browser  A browser from launchChrome().
- * @param {import('puppeteer').Page} page  The tab to scan.
- * @param {{ settings?: Partial<Settings> }} [options]  Stored before scanning.
- * @returns {Promise<string>}  The popup's result line.
+ * @param {import('puppeteer').Page} page  The tab the popup is for.
+ * @param {(popup: import('puppeteer').Page) => Promise<T>} use
+ * @returns {Promise<T>}
  */
-export async function chromeScanOnce(browser, page, options = {}) {
+export async function chromeWithPopup(browser, page, use) {
   const extension = [...(await browser.extensions()).values()].find((e) => e.name === 'Margin of Error Overlay');
   if (!extension) throw new Error('The extension is not installed');
   await page.bringToFront();
@@ -270,15 +273,9 @@ export async function chromeScanOnce(browser, page, options = {}) {
     if (!popup) await new Promise((resolve) => setTimeout(resolve, 100));
   }
   if (!popup) throw new Error('The popup did not open');
-
   try {
-    await popup.waitForSelector('#scan-once');
-    if (options.settings) {
-      await popup.evaluate((settings) => chrome.storage.sync.set(settings), options.settings);
-    }
-    await popup.click('#scan-once');
-    await popup.waitForFunction(() => document.getElementById('result')?.textContent !== '', { timeout: 10000 });
-    return await popup.$eval('#result', (element) => element.textContent ?? '');
+    await popup.waitForSelector('#site-switch');
+    return await use(popup);
   } finally {
     await popup.close();
     await page.bringToFront();
@@ -286,47 +283,85 @@ export async function chromeScanOnce(browser, page, options = {}) {
 }
 
 /**
- * Runs in the Firefox popup as a frame script. Frame scripts see the popup
- * through Xray wrappers, so this works even though the popup's CSP forbids eval.
+ * Clicks the toolbar button on the page, then "Scan this page once" in the popup.
+ * @param {import('puppeteer').Browser} browser  A browser from launchChrome().
+ * @param {import('puppeteer').Page} page  The tab to scan.
+ * @param {{ settings?: Partial<Settings> }} [options]  Stored before scanning.
+ * @returns {Promise<string>}  The popup's status line.
  */
-const FIREFOX_POPUP_SCRIPT = `
-  const run = () => {
-    const page = content.wrappedJSObject;
-    const done = (text) => sendAsyncMessage('moe-test:result', text);
-    const scan = () => {
-      content.document.getElementById('scan-once').click();
-      const poll = content.setInterval(() => {
-        const text = content.document.getElementById('result').textContent;
-        if (text) {
-          content.clearInterval(poll);
-          done(text);
-        }
-      }, 50);
-    };
-    const settings = SETTINGS;
-    try {
-      if (settings) {
-        page.chrome.storage.sync.set(Cu.cloneInto(settings, content)).then(Cu.exportFunction(scan, content));
-      } else {
-        scan();
-      }
-    } catch (error) {
-      done('frame script failed: ' + error);
+export function chromeScanOnce(browser, page, options = {}) {
+  return chromeWithPopup(browser, page, async (popup) => {
+    if (options.settings) {
+      await popup.evaluate((settings) => chrome.storage.sync.set(settings), options.settings);
     }
+    await popup.waitForSelector('#scan-once:not([hidden])');
+    await popup.$eval('#status', (element) => (element.textContent = ''));
+    await popup.click('#scan-once');
+    return chromePopupStatus(popup);
+  });
+}
+
+/**
+ * Waits for the popup's status line and returns it.
+ * @param {import('puppeteer').Page} popup
+ * @returns {Promise<string>}
+ */
+export async function chromePopupStatus(popup) {
+  await popup.waitForFunction(
+    () => {
+      const status = document.getElementById('status');
+      return status && !status.hidden && status.textContent !== '';
+    },
+    { timeout: 10000 }
+  );
+  return popup.$eval('#status', (element) => element.textContent ?? '');
+}
+
+/**
+ * Wraps the steps given to firefoxInPopup. Frame scripts see the popup through
+ * Xray wrappers, so this works even though the popup's CSP forbids eval. Frame
+ * scripts have no timers of their own; the popup window's are used.
+ */
+const FIREFOX_FRAME_SCRIPT = `
+  const run = () => {
+    const doc = content.document;
+    const page = content.wrappedJSObject;
+    const wait = (ms) => new Promise((resolve) => content.setTimeout(resolve, ms));
+    const pagePromise = (promise) => new Promise((resolve, reject) =>
+      promise.then(Cu.exportFunction((value) => resolve(value), content), Cu.exportFunction((error) => reject(String(error)), content)));
+    const until = async (check, timeout = 10000) => {
+      const started = Date.now();
+      for (;;) {
+        const value = check();
+        if (value) return value;
+        if (Date.now() - started > timeout) throw new Error('timed out waiting in the popup');
+        await wait(50);
+      }
+    };
+    const status = () => {
+      const line = doc.getElementById('status');
+      return !line.hidden && line.textContent ? line.textContent : null;
+    };
+    (async () => { BODY })().then(
+      (value) => sendAsyncMessage('moe-test:result', { ok: true, value: value === undefined ? null : value }),
+      (error) => sendAsyncMessage('moe-test:result', { ok: false, value: String(error) })
+    );
   };
   if (content.document.readyState === 'complete') run();
   else content.addEventListener('load', run, { once: true });
 `;
 
 /**
- * Clicks the toolbar button in the current tab, then "Scan this page once" in the popup.
+ * Clicks the toolbar button in the current tab and runs `body` inside the popup.
+ * `body` is the text of an async function body that can use doc, page (the
+ * popup window), wait(ms), until(check), pagePromise(promise) and status().
  * @param {import('puppeteer').Browser} browser  A browser from launchFirefox().
- * @param {{ settings?: Partial<Settings> }} [options]  Stored before scanning.
- * @returns {Promise<string>}  The popup's result line.
+ * @param {string} body
+ * @returns {Promise<any>}  What body returned.
  */
-export async function firefoxScanOnce(browser, options = {}) {
-  const frameScript = FIREFOX_POPUP_SCRIPT.replace('SETTINGS', JSON.stringify(options.settings ?? null));
-  return firefoxPrivilegedEval(
+export async function firefoxInPopup(browser, body) {
+  const frameScript = FIREFOX_FRAME_SCRIPT.replace('BODY', body);
+  const result = await firefoxPrivilegedEval(
     browser,
     `(async () => {
       const { ExtensionParent } = ChromeUtils.importESModule('resource://gre/modules/ExtensionParent.sys.mjs');
@@ -342,8 +377,8 @@ export async function firefoxScanOnce(browser, options = {}) {
         else await new Promise((resolve) => setTimeout(resolve, 50));
       }
 
-      const text = await new Promise((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error('The popup showed no result')), 10000);
+      const result = await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('The popup steps did not finish')), 20000);
         popup.messageManager.addMessageListener('moe-test:result', function listener(message) {
           popup.messageManager.removeMessageListener('moe-test:result', listener);
           clearTimeout(timer);
@@ -352,8 +387,30 @@ export async function firefoxScanOnce(browser, options = {}) {
         popup.messageManager.loadFrameScript('data:,' + encodeURIComponent(${JSON.stringify(frameScript)}), false);
       });
       popup.closest('panel')?.hidePopup();
-      return text;
+      return result;
     })()`
+  );
+  if (!result.ok) throw new Error(`In the popup: ${result.value}`);
+  return result.value;
+}
+
+/**
+ * Clicks the toolbar button in the current tab, then "Scan this page once" in the popup.
+ * @param {import('puppeteer').Browser} browser  A browser from launchFirefox().
+ * @param {{ settings?: Partial<Settings> }} [options]  Stored before scanning.
+ * @returns {Promise<string>}  The popup's status line.
+ */
+export function firefoxScanOnce(browser, options = {}) {
+  const storeSettings = options.settings
+    ? `await pagePromise(page.chrome.storage.sync.set(Cu.cloneInto(${JSON.stringify(options.settings)}, content)));`
+    : '';
+  return firefoxInPopup(
+    browser,
+    `${storeSettings}
+    await until(() => !doc.getElementById('scan-once').hidden);
+    doc.getElementById('status').textContent = '';
+    doc.getElementById('scan-once').click();
+    return await until(status);`
   );
 }
 
@@ -371,20 +428,58 @@ export function cachedFirefox(version) {
 }
 
 /**
- * A copy of the extension whose content scripts start by themselves on
- * http://localhost pages. For browsers where the tests can't click the toolbar
- * button: older Firefox ignores the 'moz:scope' that firefoxPrivilegedEval needs.
- * Firefox grants MV3 host permissions at install, so no prompt gets in the way.
+ * A copy of the extension that already has the host permission for
+ * http://localhost, as if the user had switched the site on.
+ * With `contentScripts`, the manifest also runs the content scripts there by
+ * itself: for older Firefox, whose toolbar button the tests can't click
+ * ('moz:scope', which firefoxPrivilegedEval needs, is ignored there).
+ * Both browsers grant MV3 host permissions listed in the manifest at install.
+ * @param {{ contentScripts?: boolean }} [options]
  * @returns {{ dir: string, remove: () => void }}
  */
-export function autoInjectingCopy() {
+export function extensionCopy(options = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'moe-extension-'));
   for (const entry of ['manifest.json', 'background.js', 'content', 'shared', 'popup', 'options', 'icons']) {
     fs.cpSync(path.join(EXTENSION_DIR, entry), path.join(dir, entry), { recursive: true });
   }
   const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
   manifest.host_permissions = ['http://localhost/*'];
-  manifest.content_scripts = [{ matches: ['http://localhost/*'], js: CONTENT_FILES, run_at: 'document_idle' }];
+  if (options.contentScripts) {
+    manifest.content_scripts = [{ matches: ['http://localhost/*'], js: CONTENT_FILES, run_at: 'document_idle' }];
+  }
   fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2));
   return { dir, remove: () => fs.rmSync(dir, { recursive: true, force: true }) };
+}
+
+/**
+ * Number of marked values on the page, per playground section.
+ * @param {import('puppeteer').Page} page
+ * @returns {Promise<Record<string, string[]>>}
+ */
+export function markedValues(page) {
+  return page.evaluate(() =>
+    Object.fromEntries(
+      [...document.querySelectorAll('section[data-fixture]')].map((section) => [
+        /** @type {HTMLElement} */ (section).dataset.fixture,
+        [...section.querySelectorAll('[data-moe]')].map((element) => (element.textContent ?? '').replace(/\s+/g, ' ').trim()),
+      ])
+    )
+  );
+}
+
+/**
+ * Waits until `check` returns something truthy, polling every 100 ms.
+ * @template T
+ * @param {() => Promise<T>} check
+ * @param {number} [timeout]
+ * @returns {Promise<T>}
+ */
+export async function eventually(check, timeout = 10000) {
+  const started = Date.now();
+  for (;;) {
+    const value = await check();
+    if (value) return value;
+    if (Date.now() - started > timeout) throw new Error('Timed out waiting for the page');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
 }

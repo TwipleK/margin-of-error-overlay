@@ -6,11 +6,58 @@
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
-  <!-- Temporary popup for milestone 2. Milestone 3 builds the real one. -->
-  <h1>Margin of Error Overlay</h1>
-  <button id="scan-once" type="button">Scan this page once</button>
-  <p id="result" role="status"></p>
+  <header>
+    <img src="../icons/icon-32.png" alt="" width="18" height="18">
+    <h1>Margin of Error Overlay</h1>
+  </header>
+
+  <section class="site">
+    <div class="row">
+      <span id="site-label" class="site-label">Active on this site</span>
+      <button id="site-switch" class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="site-label"></button>
+    </div>
+    <p id="status" class="status" role="status" hidden></p>
+    <button id="scan-once" class="button" type="button" hidden>Scan this page once</button>
+    <div id="site-extra"></div>
+  </section>
+
+  <hr>
+
+  <section class="settings">
+    <div class="row">
+      <span id="confidence-label">Confidence</span>
+      <div class="segmented" role="radiogroup" aria-labelledby="confidence-label">
+        <label><input type="radio" name="confidence" value="90"><span>90%</span></label>
+        <label><input type="radio" name="confidence" value="95"><span>95%</span></label>
+        <label><input type="radio" name="confidence" value="99"><span>99%</span></label>
+      </div>
+    </div>
+    <p class="note">These ranges cover random noise only. Repeat players and errors in the site's own model add more uncertainty.</p>
+
+    <div class="row">
+      <label for="reference">Compare win rates with</label>
+      <span class="number"><input id="reference" type="number" min="1" max="99" step="0.1" inputmode="decimal"><span>%</span></span>
+    </div>
+
+    <div class="row">
+      <span id="tooltip-label">Tooltip</span>
+      <div class="segmented" role="radiogroup" aria-labelledby="tooltip-label">
+        <label><input type="radio" name="tooltipStyle" value="simple"><span>Simple</span></label>
+        <label><input type="radio" name="tooltipStyle" value="detailed"><span>Detailed</span></label>
+      </div>
+    </div>
+
+    <div class="row">
+      <span id="dim-label">Dim values too close to call</span>
+      <button id="dim" class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="dim-label"></button>
+    </div>
+
+    <div id="settings-extra"></div>
+  </section>
+
   <script src="../shared/messages.js"></script>
+  <script src="../shared/settings.js"></script>
+  <script src="../shared/sites.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

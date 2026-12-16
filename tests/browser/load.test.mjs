@@ -16,7 +16,7 @@ import {
 
 const EXTENSION_PAGES = [
   { path: 'popup/popup.html', title: 'Margin of Error Overlay' },
-  { path: 'options/options.html', title: 'Margin of Error Overlay — Rules' },
+  { path: 'options/options.html', title: 'Margin of Error Overlay options' },
 ];
 
 // The shared manifest lists background.scripts for Firefox. Chrome ignores the key

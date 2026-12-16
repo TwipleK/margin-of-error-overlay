@@ -2,10 +2,24 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Margin of Error Overlay — Rules</title>
+  <title>Margin of Error Overlay options</title>
+  <link rel="stylesheet" href="options.css">
 </head>
 <body>
-  <!-- Placeholder until milestone 5 builds the rules page. -->
-  <p>Margin of Error Overlay</p>
+  <main>
+    <h1>Margin of Error Overlay</h1>
+
+    <section id="rules-section"></section>
+
+    <section>
+      <h2>Matching</h2>
+      <label class="check">
+        <input id="show-low-confidence" type="checkbox">
+        <span>Also mark uncertain matches, with a dashed underline. Useful when a site isn't detected well.</span>
+      </label>
+    </section>
+  </main>
+  <script src="../shared/settings.js"></script>
+  <script src="options.js"></script>
 </body>
 </html>

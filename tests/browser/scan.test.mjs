@@ -19,7 +19,7 @@ import {
   startPlayground,
   hoverValue,
   cachedFirefox,
-  autoInjectingCopy,
+  extensionCopy,
 } from './launch.mjs';
 
 const OUTPUT_DIR = path.join(EXTENSION_DIR, 'tests', 'browser', 'output');
@@ -173,7 +173,7 @@ test(
   async () => {
     // Firefox 145 has the Highlight API but draws no underlines with it.
     const playground = await startPlayground();
-    const copy = autoInjectingCopy();
+    const copy = extensionCopy({ contentScripts: true });
     const { browser, close } = await launchFirefox({ executablePath: /** @type {string} */ (firefox145), extensionDir: copy.dir });
     try {
       assert.match(await browser.version(), /^firefox\/145\./);
