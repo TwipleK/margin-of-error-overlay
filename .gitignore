@@ -1,0 +1,20 @@
+# Dependencies and build output
+node_modules/
+dist/
+*.zip
+.web-extension-id
+
+# Browser test output (screenshots, logs)
+tests/browser/output/
+
+# OS junk
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editor junk
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
