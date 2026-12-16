@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>2,000-row table</title></head>
+<body>
+<h2>2,000 rows, for timing a scan</h2>
+<table id="big">
+  <thead><tr><th>Player</th><th>Rank</th><th>Win Rate</th><th>Pick Rate</th><th>Games</th></tr></thead>
+  <tbody></tbody>
+</table>
+<script>
+  // Generated so the file stays small; the numbers are deterministic.
+  const body = document.querySelector('#big tbody');
+  const rows = [];
+  const count = Number(new URLSearchParams(location.search).get('rows')) || 2000;
+  for (let i = 0; i < count; i++) {
+    const wr = (45 + ((i * 7919) % 1000) / 100).toFixed(1);
+    const pr = (((i * 104729) % 1500) / 100).toFixed(1);
+    const games = 20 + ((i * 2654435761) % 40000);
+    rows.push(`<tr><td>Player ${i}</td><td>${i + 1}</td><td>${wr}%</td><td>${pr}%</td><td>${games.toLocaleString('en-US')}</td></tr>`);
+  }
+  body.innerHTML = rows.join('');
+  document.body.dataset.ready = '';
+</script>
+</body>
+</html>

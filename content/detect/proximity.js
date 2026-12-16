@@ -153,6 +153,9 @@
 
   // ---------------------------------------------------------------- percentages
 
+  /** Text in these is never shown; a "%" in a script must not lead the search up to <body>. */
+  const INVISIBLE_PARENTS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'TEXTAREA']);
+
   /**
    * Elements whose own text holds a "%", collected once per element.
    * @param {Element} scope
@@ -160,7 +163,10 @@
    */
   function elementsWithPercent(scope) {
     const walker = scope.ownerDocument.createTreeWalker(scope, NodeFilter.SHOW_TEXT, {
-      acceptNode: (node) => ((/** @type {Text} */ (node)).data.includes('%') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP),
+      acceptNode: (node) =>
+        (/** @type {Text} */ (node)).data.includes('%') && !INVISIBLE_PARENTS.has(node.parentElement?.tagName ?? '')
+          ? NodeFilter.FILTER_ACCEPT
+          : NodeFilter.FILTER_SKIP,
     });
     /** @type {Set<Element>} */
     const found = new Set();
@@ -190,8 +196,11 @@
 
     for (const element of elementsWithPercent(scope)) {
       if (element.closest(TABLE_SELECTOR) || noise.isExcludedElement(element)) continue;
-      const lang = text.langOf(element);
       const elementText = text.textOf(element);
+      // A long block isn't a card; pairInContainer would reject it anyway, and
+      // mapping every number in it back to the page costs time per number.
+      if (elementText.length >= MAX_CONTAINER_TEXT) continue;
+      const lang = text.langOf(element);
 
       for (const token of parse.findNumbers(elementText, { lang })) {
         if (token.kind !== 'percent' && token.kind !== 'delta') continue;
@@ -212,6 +221,7 @@
           n: match.count.value,
           nApproximate: match.count.approximate,
           sampleElement: match.container,
+          container: match.container,
           metric,
           confidence: match.confidence,
           lang,

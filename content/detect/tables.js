@@ -432,6 +432,7 @@
             n: count.value,
             nApproximate: count.approximate,
             sampleElement: sampleCell,
+            container: model.container,
             metric,
             confidence,
             lang,

@@ -167,6 +167,15 @@
     };
   }
 
+  /**
+   * Elements that carry annotations. Kept besides the WeakMap so partial
+   * re-scans can find what lies inside a changed part of the page.
+   * @type {Set<Element>}
+   */
+  let annotatedElements = new Set();
+  /** Values the last scans couldn't analyse (n too small, rate out of range). */
+  let skipped = 0;
+
   /** Removes every highlight, attribute and stored annotation. */
   function clearAll() {
     if (useHighlights) {
@@ -177,22 +186,37 @@
       element.removeAttribute('data-moe-verdict');
     }
     annotations = new WeakMap();
+    annotatedElements = new Set();
+    skipped = 0;
     MarginOverlay.tooltip.hide();
   }
 
   /**
-   * Replaces all annotations with these candidates.
-   * @param {Candidate[]} candidates
-   * @returns {ScanStatus}
+   * Removes the annotations of one element.
+   * @param {Element} element
    */
-  function replaceAll(candidates) {
-    if (!settings) throw new Error('annotate.init() must run first');
-    clearAll();
-    installPageStyle();
+  function unannotate(element) {
+    for (const annotation of annotations.get(element) ?? []) {
+      if (useHighlights) CSS.highlights.get(HIGHLIGHT_NAMES[annotation.tier])?.delete(annotation.range);
+      if (annotation === shown || annotation === pending) hideNow();
+    }
+    element.removeAttribute('data-moe');
+    element.removeAttribute('data-moe-verdict');
+    annotations.delete(element);
+    annotatedElements.delete(element);
+  }
 
-    /** @type {ScanStatus} */
-    const status = { annotated: 0, skipped: 0, byStrategy: { rule: 0, table: 0, proximity: 0 } };
+  /**
+   * @param {Candidate[]} candidates
+   */
+  function addCandidates(candidates) {
+    if (!settings) throw new Error('annotate.init() must run first');
+    installPageStyle();
     for (const candidate of candidates) {
+      const element = candidate.valueElement;
+      // A slow scan can outlive the page it read; the next scan picks up the change.
+      if (!element.isConnected || !candidate.position.startNode.isConnected || annotatedElements.has(element)) continue;
+
       /** @type {Analysis} */
       let analysis;
       try {
@@ -204,29 +228,80 @@
         });
       } catch (error) {
         if (!(error instanceof RangeError)) throw error;
-        status.skipped++;
+        skipped++;
         continue;
       }
 
       const { startNode, startOffset, endNode, endOffset } = candidate.position;
       const range = document.createRange();
-      range.setStart(startNode, startOffset);
-      range.setEnd(endNode, endOffset);
+      try {
+        range.setStart(startNode, startOffset);
+        range.setEnd(endNode, endOffset);
+      } catch {
+        continue; // the text changed length since detection
+      }
 
       const tier = MarginOverlay.detect.tierOf(candidate.confidence);
-      const element = candidate.valueElement;
-      const list = annotations.get(element) ?? [];
-      list.push({ candidate, range, analysis, notation: notationFor(candidate), tier });
-      annotations.set(element, list);
+      annotations.set(element, [{ candidate, range, analysis, notation: notationFor(candidate), tier }]);
+      annotatedElements.add(element);
 
       element.setAttribute('data-moe', tier);
       if (analysis.verdict) element.setAttribute('data-moe-verdict', analysis.verdict);
       if (useHighlights) highlightNamed(HIGHLIGHT_NAMES[tier]).add(range);
+    }
+  }
 
-      status.annotated++;
-      status.byStrategy[candidate.strategy]++;
+  /** @returns {ScanStatus} */
+  function currentStatus() {
+    /** @type {ScanStatus} */
+    const status = { annotated: 0, skipped, byStrategy: { rule: 0, table: 0, proximity: 0 } };
+    for (const element of annotatedElements) {
+      for (const annotation of annotations.get(element) ?? []) {
+        status.annotated++;
+        status.byStrategy[annotation.candidate.strategy]++;
+      }
     }
     return status;
+  }
+
+  /**
+   * Replaces all annotations with these candidates.
+   * @param {Candidate[]} candidates
+   * @returns {ScanStatus}
+   */
+  function replaceAll(candidates) {
+    if (!settings) throw new Error('annotate.init() must run first');
+    clearAll();
+    addCandidates(candidates);
+    return currentStatus();
+  }
+
+  /**
+   * Replaces the annotations inside the given parts of the page (and of
+   * anything no longer in the page) with these candidates, found in those parts.
+   * @param {Element[]} roots
+   * @param {Candidate[]} candidates
+   * @returns {ScanStatus}
+   */
+  function replaceWithin(roots, candidates) {
+    for (const element of [...annotatedElements]) {
+      if (!element.isConnected || roots.some((root) => root.contains(element))) unannotate(element);
+    }
+    addCandidates(candidates);
+    return currentStatus();
+  }
+
+  /**
+   * The containers (tables, cards, rule rows) of the current annotations.
+   * @returns {Set<Element>}
+   */
+  function annotatedContainers() {
+    /** @type {Set<Element>} */
+    const containers = new Set();
+    for (const element of annotatedElements) {
+      for (const annotation of annotations.get(element) ?? []) containers.add(annotation.candidate.container);
+    }
+    return containers;
   }
 
   // ---------------------------------------------------------------- hover
@@ -372,11 +447,11 @@
   function allAnnotations() {
     /** @type {Annotation[]} */
     const list = [];
-    for (const element of document.querySelectorAll('[data-moe]')) list.push(...(annotations.get(element) ?? []));
+    for (const element of annotatedElements) if (element.isConnected) list.push(...(annotations.get(element) ?? []));
     return list;
   }
 
-  const api = { init, replaceAll, clearAll, destroy, updateSettings, allAnnotations };
+  const api = { init, replaceAll, replaceWithin, annotatedContainers, clearAll, destroy, updateSettings, allAnnotations };
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;

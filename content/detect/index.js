@@ -24,6 +24,7 @@
  * @property {number} n  Game count.
  * @property {boolean} nApproximate  The site rounded the count ("1.5K").
  * @property {Element} sampleElement
+ * @property {Element} container  The table, card or list the pair was found in; a change inside it re-scans all of it.
  * @property {Metric} metric
  * @property {number} confidence  0–1.
  * @property {string} lang  Language the page writes these numbers in.

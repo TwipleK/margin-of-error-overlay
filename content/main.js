@@ -20,9 +20,46 @@
   const QUIET_MS = 250;
   /** …but never longer than this while the page keeps changing. */
   const MAX_WAIT_MS = 1000;
+  /** A partial re-scan yields to the page after this much work. */
+  const SLICE_MS = 8;
+  /** More changed parts than this, and one full scan is simpler and about as fast. */
+  const MAX_PARTS = 40;
+  /** How far up from a change a part reaches when it isn't in a known table or card. */
+  const PART_LEVELS = 6;
+  const TABLE_LIKE = 'table, [role="table"], [role="grid"], [role="treegrid"]';
+  /** Fired on the page by a newer copy of these scripts; see "Extension reloads" below. */
+  const REPLACED_EVENT = 'margin-of-error-overlay:replaced';
 
   const { MESSAGES } = overlay.messages;
+
+  // ---------------------------------------------------------------- extension reloads
+  //
+  // When the extension is updated or reloaded, the scripts already in open
+  // pages lose their connection to it but keep their marks. A new copy tells
+  // them so before it starts, and they remove everything.
+  document.dispatchEvent(new CustomEvent(REPLACED_EVENT));
+  document.addEventListener(REPLACED_EVENT, onReplaced);
+
+  function onReplaced() {
+    if (isConnectedToExtension()) return;
+    try {
+      stop();
+    } catch {
+      // Replaced while still starting up: nothing was marked yet.
+    }
+  }
+
+  /** False once the extension was reloaded or removed under this page. */
+  function isConnectedToExtension() {
+    try {
+      return Boolean(chrome.runtime?.id);
+    } catch {
+      return false;
+    }
+  }
+
   let settings = await overlay.settings.loadSettings();
+  let rules = await loadPageRules();
   const environment = await requestEnvironment();
 
   /** @type {import('./annotate.js').ScanStatus} */
@@ -42,13 +79,99 @@
     return { highlightDecoration: true };
   }
 
+  /** @returns {Promise<Rule[]>} */
+  async function loadPageRules() {
+    return overlay.rules.rulesForLocation(await overlay.rules.loadRules(), location);
+  }
+
+  /** Bumped by every scan, so a partial scan that yielded knows when a newer one replaced it. */
+  let generation = 0;
+
+  /** @param {import('./annotate.js').ScanStatus} next */
+  function report(next) {
+    status = next;
+    chrome.runtime.sendMessage({ type: MESSAGES.SET_BADGE, count: status.annotated }).catch(() => {});
+  }
+
+  /** Scans the whole page. */
   async function scan() {
     clearTimers();
-    const rules = overlay.rules.rulesForLocation(await overlay.rules.loadRules(), location);
+    changed.clear();
+    generation++;
+    if (!isConnectedToExtension()) {
+      stop();
+      return status;
+    }
     const candidates = overlay.detect.detectCandidates(document.body, { settings, rules });
-    status = overlay.annotate.replaceAll(candidates);
-    chrome.runtime.sendMessage({ type: MESSAGES.SET_BADGE, count: status.annotated }).catch(() => {});
+    report(overlay.annotate.replaceAll(candidates));
     return status;
+  }
+
+  /**
+   * The parts of the page to scan again for these changed nodes, or null if
+   * the whole page should be scanned.
+   * @param {Iterable<Node>} nodes
+   * @returns {Element[] | null}
+   */
+  function changedParts(nodes) {
+    const containers = [...overlay.annotate.annotatedContainers()].filter((element) => element.isConnected);
+    /** @type {Set<Element>} */
+    const parts = new Set();
+    for (const node of nodes) {
+      let element = node instanceof Element ? node : node.parentElement;
+      if (!element?.isConnected || overlay.overlay.isOverlayElement(element)) continue;
+      // A known table or card is scanned whole; its outermost one wins.
+      const known = containers.filter((container) => container.contains(element)).sort((a, b) => (a.contains(b) ? -1 : 1))[0];
+      let part = known ?? element.closest(TABLE_LIKE);
+      if (!part) {
+        part = element;
+        for (let level = 0; level < PART_LEVELS && part.parentElement && part.parentElement !== document.body; level++) part = part.parentElement;
+      }
+      if (part === document.body || part === document.documentElement) return null;
+      parts.add(part);
+    }
+    // Parts inside other parts are covered by those.
+    const outermost = [...parts].filter((part) => ![...parts].some((other) => other !== part && other.contains(part)));
+    return outermost.length > MAX_PARTS ? null : outermost;
+  }
+
+  /** Lets the page run before continuing; idle time when the browser offers it. */
+  function yieldToPage() {
+    return new Promise((resolve) =>
+      typeof requestIdleCallback === 'function' ? requestIdleCallback(() => resolve(undefined), { timeout: 100 }) : setTimeout(resolve, 0)
+    );
+  }
+
+  /**
+   * Scans only what changed since the last scan, in slices of about SLICE_MS.
+   * Sorting or updating one table then costs that table, not the whole page.
+   */
+  async function scanChanges() {
+    clearTimers();
+    const parts = changedParts(changed);
+    changed.clear();
+    if (!parts) {
+      await scan();
+      return;
+    }
+    if (parts.length === 0) return;
+    if (!isConnectedToExtension()) {
+      stop();
+      return;
+    }
+    const mine = ++generation;
+    /** @type {Candidate[]} */
+    const candidates = [];
+    let sliceStart = performance.now();
+    for (const part of parts) {
+      if (performance.now() - sliceStart > SLICE_MS) {
+        await yieldToPage();
+        if (mine !== generation) return; // a newer scan took over
+        sliceStart = performance.now();
+      }
+      if (part.isConnected) candidates.push(...overlay.detect.detectCandidates(part, { settings, rules }));
+    }
+    report(overlay.annotate.replaceWithin(parts, candidates));
   }
 
   // ---------------------------------------------------------------- page changes
@@ -64,17 +187,21 @@
     quietTimer = maxTimer = undefined;
   }
 
+  /** Nodes changed since the last scan. @type {Set<Node>} */
+  const changed = new Set();
+
   // Sorting, paging and live updates re-render tables. Scanning on every
   // mutation would be wasteful, so changes are batched; hidden tabs wait.
   function scheduleScan() {
     if (document.hidden) return;
     clearTimeout(quietTimer);
-    quietTimer = setTimeout(scan, QUIET_MS);
-    if (maxTimer === undefined) maxTimer = setTimeout(scan, MAX_WAIT_MS);
+    quietTimer = setTimeout(scanChanges, QUIET_MS);
+    if (maxTimer === undefined) maxTimer = setTimeout(scanChanges, MAX_WAIT_MS);
   }
 
   let changedWhileHidden = false;
-  const observer = new MutationObserver(() => {
+  const observer = new MutationObserver((records) => {
+    for (const record of records) changed.add(record.target);
     if (document.hidden) changedWhileHidden = true;
     else scheduleScan();
   });
@@ -95,7 +222,10 @@
     scan();
   });
 
-  const stopWatchingRules = overlay.rules.onRulesChanged(() => scan());
+  const stopWatchingRules = overlay.rules.onRulesChanged(async () => {
+    rules = await loadPageRules();
+    scan();
+  });
 
   /**
    * @param {any} message
@@ -115,7 +245,7 @@
         sendResponse({ ok: true });
         return false;
       case MESSAGES.START_TEACH:
-        overlay.teach.start({ editRuleId: message.editRuleId, onDone: () => scan(), settings: () => settings });
+        overlay.teach.start({ editRuleId: message.editRuleId, onDone: () => {}, settings: () => settings });
         sendResponse({ ok: true });
         return false;
       default:
@@ -125,7 +255,10 @@
 
   /** Removes everything, so the site looks as if the extension never ran. */
   function stop() {
+    generation++;
     clearTimers();
+    changed.clear();
+    document.removeEventListener(REPLACED_EVENT, onReplaced);
     observer.disconnect();
     document.removeEventListener('visibilitychange', onVisibilityChange);
     stopWatchingSettings();

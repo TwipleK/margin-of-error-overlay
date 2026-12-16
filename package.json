@@ -13,7 +13,8 @@
     "typecheck": "tsc -p .",
     "lint": "web-ext lint",
     "icons": "node scripts/make-icons.js",
-    "playground": "node scripts/serve.js"
+    "playground": "node scripts/serve.js",
+    "package": "node scripts/package.js"
   },
   "devDependencies": {
     "@puppeteer/browsers": "^3.3.3",

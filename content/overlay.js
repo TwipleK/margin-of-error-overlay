@@ -63,7 +63,16 @@
     return host !== null && event.composedPath().includes(host);
   }
 
-  const api = { overlayRoot, addOverlayStyle, removeOverlay, isOverlayEvent, HOST_TAG };
+  /**
+   * True for our overlay host, whose changes (tooltips, badges) must not trigger re-scans.
+   * @param {Element} element
+   * @returns {boolean}
+   */
+  function isOverlayElement(element) {
+    return element.localName === HOST_TAG;
+  }
+
+  const api = { overlayRoot, addOverlayStyle, removeOverlay, isOverlayEvent, isOverlayElement, HOST_TAG };
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;

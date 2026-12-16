@@ -368,3 +368,10 @@ Implementation notes:
 - **Stored rule:** a row selector plus `:scope > …:nth-of-type()` paths. The row selector stops at the nearest hand-written id, and generated class names (hashes, CSS-in-JS) are left out. "Pages like this one" is the current path with id-like segments (numbers, hashes) replaced by `*`.
 - **Editing:** "Edit" in the popup reopens step 3 for the rule on its own site, with the live preview. The options page lists every rule with Delete, Export and Import. An import adds to the stored rules and replaces any with the same id; incomplete rules in the file are skipped and counted.
 - **Where rules live:** taught rules are stored in `storage.local` (no sync quota) under `rules: { schemaVersion, rules }`.
+
+## Implementation notes from milestone 6 (2026-12-16)
+
+- **Big tables:** a 2,000-row table is marked about 0.4 s after navigation in headless Chrome, and the longest task is about 110 ms. That task is the first scan, done in one pass. Re-scans after a change cover only the changed parts, are split into slices of about 8 ms, and yield to the page (`requestIdleCallback`) in between. A part is the known table, card or rule list the change is in; otherwise the nearest table, or a block up to 6 levels above the change. More than 40 parts, or a change at `<body>` level, means one full scan.
+- **Fixed during profiling:** a `%` inside a `<script>` led the card search up to `<body>`, which made scans quadratic (400 rows took 2 s). Invisible text is now skipped, and blocks of 300+ characters are not treated as cards.
+- **Extension reloads and updates:** a new copy of the content scripts fires `margin-of-error-overlay:replaced` on the document before it starts. An older copy whose connection to the extension is gone (`chrome.runtime.id` unset) removes its highlights, style sheet, attributes and overlay. The same check runs before every scan.
+- **Packaging:** `npm run package` writes `dist/margin-of-error-overlay-{chrome,firefox}-<version>.zip` with Node's zlib only. Each zip contains the runtime files only and a manifest without the other browser's keys. Timestamps are fixed, so the same sources always give the same bytes.

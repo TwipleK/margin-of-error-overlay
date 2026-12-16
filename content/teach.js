@@ -360,6 +360,7 @@
             n: pair.count.value,
             nApproximate: pair.count.approximate,
             sampleElement: pair.sampleElement,
+            container: pair.row,
             metric,
             confidence: 1,
             lang: pair.lang,

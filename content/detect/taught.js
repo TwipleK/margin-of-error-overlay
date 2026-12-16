@@ -216,6 +216,7 @@
           n: pair.count.value,
           nApproximate: pair.count.approximate,
           sampleElement: pair.sampleElement,
+          container: pair.row.parentElement ?? pair.row,
           metric: { ...rule.metric },
           confidence: 1,
           lang: pair.lang,
