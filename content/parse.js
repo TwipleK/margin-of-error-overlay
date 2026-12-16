@@ -1,0 +1,284 @@
+// @ts-check
+/**
+ * Number parsing: finds percentages, signed values and game counts in page text.
+ *
+ * Pure functions with no DOM access. In the browser this file is a classic
+ * content script that attaches to `globalThis.MarginOverlay.parse`; in Node the
+ * unit tests `require()` it.
+ */
+(function (root) {
+  'use strict';
+
+  /**
+   * @typedef {'percent' | 'delta' | 'number' | 'count'} TokenKind
+   *   percent: "51.2%". delta: a signed percentage, "+2.1%".
+   *   number: a plain decimal or signed value without "%", "1.5", "−0.4".
+   *   count: a whole number, "1,234", "12.345", "1.2k".
+   */
+
+  /**
+   * @typedef {object} NumberToken
+   * @property {number} value  The number as the page writes it: "51.2%" → 51.2, "−0.4" → -0.4, "1.2k" → 1200.
+   * @property {TokenKind} kind
+   * @property {string} raw  The exact characters matched, so the caller can build a Range over them.
+   * @property {number} start  Index of the first matched character in the input text.
+   * @property {number} end  Index just after the last matched character.
+   * @property {boolean} signed  The page wrote an explicit "+" or "−".
+   * @property {number} decimals  Digits after the decimal separator (0 for whole numbers).
+   * @property {boolean} approximate  The site rounded the count ("1.2k", "1,2 Mio."), so it could be off by a few percent.
+   */
+
+  /** @typedef {{ lang?: string }} ParseOptions  `lang` is the page's `lang` attribute, e.g. "de" or "en-US". */
+
+  // Sites put these inside numbers ("1 234") and before "%" ("51,2 %"). A plain
+  // space is accepted only before "%": inside a number it could glue two separate numbers together.
+  const GROUP_SPACES = '\\u00A0\\u2009\\u202F';
+  const SIGNS = '+\\-\\u2212';
+
+  const NUMBER_PATTERN = new RegExp(
+    // Not glued to a word, a digit or another sign: skips "v1.2", "10-5", "x2".
+    `(?<![\\p{L}\\p{N}.,${SIGNS}])` +
+      `(?<sign>[${SIGNS}])?` +
+      // Either digits in groups of three ("1,234", "12.345.678", "1 234,5") or plain digits ("51,2").
+      `(?<digits>\\d{1,3}(?:[.,${GROUP_SPACES}]\\d{3})+(?!\\d)(?:[.,]\\d+)?|\\d+(?:[.,]\\d+)?)` +
+      '(?:' +
+      `(?<percent>[ ${GROUP_SPACES}]?%)` +
+      `|(?<scale>[ ${GROUP_SPACES}]?(?:Tsd|Mio)\\.?|[kKmM])(?![\\p{L}\\p{N}])` +
+      '|(?![\\p{L}\\p{N}%]))',
+    'gu'
+  );
+
+  /** @type {Record<string, number>} */
+  const SCALE_FACTORS = { k: 1e3, tsd: 1e3, m: 1e6, mio: 1e6 };
+
+  /** @type {Map<string, string>} */
+  const decimalSeparatorCache = new Map();
+
+  /**
+   * The decimal separator the page's language uses, or '' if unknown.
+   * @param {string | undefined} lang  A BCP 47 tag such as "de" or "en-US".
+   * @returns {'.' | ',' | ''}
+   */
+  function decimalSeparatorFor(lang) {
+    if (!lang) return '';
+    let separator = decimalSeparatorCache.get(lang);
+    if (separator === undefined) {
+      try {
+        const parts = new Intl.NumberFormat(lang).formatToParts(1.5);
+        separator = parts.find((part) => part.type === 'decimal')?.value ?? '';
+      } catch {
+        separator = ''; // Invalid lang attributes are common; treat them as unknown.
+      }
+      decimalSeparatorCache.set(lang, separator);
+    }
+    return separator === '.' || separator === ',' ? separator : '';
+  }
+
+  /**
+   * How to read a single "." or "," whose meaning isn't clear from the text alone.
+   * - percent: always decimal ("51,234%" is 51.234).
+   * - scaled: always decimal ("1,2k" is 1200).
+   * - count: decimal unless exactly three digits follow ("1.234" games is 1234).
+   * - plain: like count, but the page language can claim the separator as decimal ("1,234" on a German page is 1.234).
+   * @typedef {'percent' | 'scaled' | 'count' | 'plain'} ReadContext
+   */
+
+  /**
+   * Turns the digits of a match into a number, deciding which separator is the decimal one.
+   * @param {string} digits  e.g. "1.234,5", "1 234", "51,2"
+   * @param {ReadContext} context
+   * @param {string} decimalSeparator  From the page language, or '' if unknown.
+   * @returns {{ value: number, decimals: number } | null}  null if the separators make no sense.
+   */
+  function readDigits(digits, context, decimalSeparator) {
+    const hasSpaceGroups = /[   ]/.test(digits);
+    const compact = digits.replace(/[   ]/g, '');
+    const separators = [...compact.matchAll(/[.,]/g)].map((m) => ({ char: m[0], index: m.index ?? 0 }));
+
+    let decimalIndex = -1;
+    if (separators.length > 0) {
+      const last = separators[separators.length - 1];
+      const distinctChars = new Set(separators.map((s) => s.char));
+      if (distinctChars.size === 2) {
+        // "1,234.5" or "1.234,5": the last separator is the decimal one, and it may appear only once.
+        if (separators.slice(0, -1).some((s) => s.char === last.char)) return null;
+        decimalIndex = last.index;
+      } else if (separators.length === 1) {
+        const digitsAfter = compact.length - last.index - 1;
+        // "0.015" can't be fifteen with a thousands separator: nobody writes a leading zero group.
+        const leadingZero = compact.startsWith('0') && last.index === 1;
+        if (hasSpaceGroups || leadingZero || context === 'percent' || context === 'scaled') {
+          decimalIndex = last.index;
+        } else if (context === 'count') {
+          decimalIndex = digitsAfter === 3 ? -1 : last.index;
+        } else {
+          decimalIndex = digitsAfter === 3 && last.char !== decimalSeparator ? -1 : last.index;
+        }
+      }
+      // Otherwise the same separator repeats ("1.234.567"), so they are all thousands separators.
+    }
+
+    const integerPart = (decimalIndex === -1 ? compact : compact.slice(0, decimalIndex)).replace(/[.,]/g, '');
+    const fractionPart = decimalIndex === -1 ? '' : compact.slice(decimalIndex + 1);
+    const value = Number(fractionPart ? `${integerPart}.${fractionPart}` : integerPart);
+    return Number.isFinite(value) ? { value, decimals: fractionPart.length } : null;
+  }
+
+  /**
+   * @typedef {object} RawMatch
+   * @property {string} raw
+   * @property {number} start
+   * @property {string | undefined} sign
+   * @property {string} digits
+   * @property {boolean} hasPercent
+   * @property {string | undefined} scale
+   */
+
+  /**
+   * All number-shaped spans in the text, before deciding what they mean.
+   * @param {string} text
+   * @returns {RawMatch[]}
+   */
+  function scanRawMatches(text) {
+    /** @type {RawMatch[]} */
+    const matches = [];
+    for (const m of text.matchAll(NUMBER_PATTERN)) {
+      const groups = m.groups ?? {};
+      matches.push({
+        raw: m[0],
+        start: m.index ?? 0,
+        sign: groups.sign,
+        digits: groups.digits,
+        hasPercent: groups.percent !== undefined,
+        scale: groups.scale,
+      });
+    }
+    return matches;
+  }
+
+  /**
+   * @param {string | undefined} sign
+   * @returns {number}
+   */
+  function signFactor(sign) {
+    return sign === '-' || sign === '−' ? -1 : 1;
+  }
+
+  /**
+   * @param {RawMatch} match
+   * @param {ReadContext} plainContext  How to read a match that has neither "%" nor a k/M suffix.
+   * @param {string} decimalSeparator
+   * @returns {NumberToken | null}
+   */
+  function interpret(match, plainContext, decimalSeparator) {
+    const base = {
+      raw: match.raw,
+      start: match.start,
+      end: match.start + match.raw.length,
+      signed: match.sign !== undefined,
+    };
+
+    if (match.hasPercent) {
+      const read = readDigits(match.digits, 'percent', decimalSeparator);
+      if (!read) return null;
+      return {
+        ...base,
+        value: signFactor(match.sign) * read.value,
+        kind: match.sign ? 'delta' : 'percent',
+        decimals: read.decimals,
+        approximate: false,
+      };
+    }
+
+    if (match.scale !== undefined) {
+      if (match.sign) return null; // A signed "+1.2k" isn't a game count.
+      const read = readDigits(match.digits, 'scaled', decimalSeparator);
+      const factor = SCALE_FACTORS[match.scale.trim().replace('.', '').toLowerCase()];
+      if (!read || !factor) return null;
+      return { ...base, value: Math.round(read.value * factor), kind: 'count', decimals: 0, approximate: true };
+    }
+
+    const read = readDigits(match.digits, plainContext, decimalSeparator);
+    if (!read) return null;
+    const isWhole = read.decimals === 0 && !match.sign;
+    return {
+      ...base,
+      value: signFactor(match.sign) * read.value,
+      kind: isWhole ? 'count' : 'number',
+      decimals: read.decimals,
+      approximate: false,
+    };
+  }
+
+  /**
+   * Finds every number in a piece of text and guesses what kind it is.
+   * @param {string} text
+   * @param {ParseOptions} [options]
+   * @returns {NumberToken[]}  In the order they appear in the text.
+   */
+  function findNumbers(text, options = {}) {
+    const decimalSeparator = decimalSeparatorFor(options.lang);
+    /** @type {NumberToken[]} */
+    const tokens = [];
+    for (const match of scanRawMatches(text)) {
+      const token = interpret(match, 'plain', decimalSeparator);
+      if (token) tokens.push(token);
+    }
+    return tokens;
+  }
+
+  /**
+   * The first percentage ("51.2%") or signed percentage ("+2.1%") in the text.
+   * @param {string} text
+   * @returns {NumberToken | null}
+   */
+  function parsePercent(text) {
+    for (const match of scanRawMatches(text)) {
+      if (!match.hasPercent) continue;
+      const token = interpret(match, 'percent', '');
+      if (token) return token;
+    }
+    return null;
+  }
+
+  /**
+   * The first game count in the text. Unlike findNumbers, a single separator
+   * followed by exactly three digits always means thousands here ("1.234" → 1234),
+   * because the caller already knows it is looking at a count.
+   * @param {string} text
+   * @param {ParseOptions} [options]
+   * @returns {NumberToken | null}
+   */
+  function parseCount(text, options = {}) {
+    const decimalSeparator = decimalSeparatorFor(options.lang);
+    for (const match of scanRawMatches(text)) {
+      if (match.hasPercent || match.sign) continue;
+      const token = interpret(match, 'count', decimalSeparator);
+      if (token && token.kind === 'count') return token;
+    }
+    return null;
+  }
+
+  /**
+   * The first value a taught rule can use: a percentage, a signed value or a
+   * plain number. Only taught rules call this, because the user has told us what
+   * the number means; automatic detection ignores plain decimals.
+   * @param {string} text
+   * @param {ParseOptions} [options]
+   * @returns {NumberToken | null}
+   */
+  function parseMetricValue(text, options = {}) {
+    const token = findNumbers(text, options).find((t) => !t.approximate);
+    return token ?? null;
+  }
+
+  const api = { findNumbers, parsePercent, parseCount, parseMetricValue, decimalSeparatorFor };
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = api;
+  } else {
+    const g = /** @type {any} */ (root);
+    g.MarginOverlay = g.MarginOverlay || {};
+    g.MarginOverlay.parse = api;
+  }
+})(globalThis);

@@ -4,7 +4,18 @@
   "private": true,
   "description": "Browser extension that shows the margin of error on win rates and similar stats.",
   "license": "MIT",
+  "engines": {
+    "node": ">=22.2"
+  },
   "scripts": {
-    "test": "node --test tests/unit"
+    "test": "node --test tests/unit",
+    "test:browser": "node --test --test-timeout=60000 tests/browser",
+    "lint": "web-ext lint",
+    "icons": "node scripts/make-icons.js"
+  },
+  "devDependencies": {
+    "jsdom": "^31.3.0",
+    "puppeteer": "^26.2.0",
+    "web-ext": "^10.10.0"
   }
 }
