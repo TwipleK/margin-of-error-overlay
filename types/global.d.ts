@@ -3,6 +3,7 @@
 
 type NumberToken = import('../content/parse.js').NumberToken;
 type Metric = import('../content/stats.js').Metric;
+type Scale = import('../content/stats.js').Scale;
 type Analysis = import('../content/stats.js').Analysis;
 type ConfidenceLevel = import('../content/stats.js').ConfidenceLevel;
 type Settings = import('../shared/settings.js').Settings;

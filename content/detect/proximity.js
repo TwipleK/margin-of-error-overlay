@@ -9,17 +9,20 @@
  * than any excluded label (pick rate, ban rate, …), and a count right next to
  * a sample word ("1,234 games", "Games: 1234", "n = 1234"). Tooltips often hide
  * the count in title / aria-label / data-* attributes, so those count too.
+ *
+ * A win–loss record that gives exactly the shown percentage ("229W 141L 61.9%")
+ * needs no label: the numbers prove what it is.
  */
 (function (root) {
   'use strict';
 
-  const MAX_LEVELS = 4;
+  const MAX_LEVELS = 5;
   const MAX_CONTAINER_TEXT = 300;
   /** A label further away than this from the percentage doesn't describe it. */
   const MAX_LABEL_DISTANCE = 60;
   /** How far a count may sit from its sample word ("1,234 games", "Games: 1,234"). */
   const COUNT_GAP = 4;
-  /** Several percentages in a block make pairing guesswork. */
+  /** Several percentages in a block make pairing guesswork, unless the value has a label of its own. */
   const MAX_PERCENTS_IN_CONTAINER = 4;
   const STRONG_CONFIDENCE = 0.85;
   const WEAK_CONFIDENCE = 0.75;
@@ -27,6 +30,10 @@
   const TABLE_SELECTOR = 'table, [role="table"], [role="grid"], [role="treegrid"], [role="row"]';
   /** Sample words that are safe without a table header; "n", "#" and "count" are too short and common. */
   const SAMPLE_WORDS = ['games', 'matches', 'spiele', 'partien', 'picks', 'played', 'sample size', 'sample'];
+  /** "≥ 100 picks", "min. 50 games": a filter of the page, not the sample behind the value. */
+  const THRESHOLD_BEFORE = /(?:[≥≤<>+]|(?<!\p{L})(?:min|max|minimum|maximum|at least|over|under|mindestens|über|ab|unter))[.:]?\s*$/iu;
+  /** "Average win rate", "Avg WR", "Average Emerald+ win rate": a benchmark, not this value's own games. */
+  const AVERAGE_BEFORE = /(?<!\p{L})(?:avg|average|mean|durchschnittliche|durchschnitts|ø)\.?[\s-]*(?:[^\s\d]+\s+)?$/iu;
 
   // ---------------------------------------------------------------- labels
 
@@ -34,7 +41,7 @@
    * @typedef {object} LabelHit
    * @property {number} start
    * @property {number} end
-   * @property {'winRate' | 'excluded'} kind
+   * @property {'winRate' | 'change' | 'excluded'} kind
    * @property {number} strength
    */
 
@@ -63,7 +70,22 @@
     };
     for (const { word, strength } of keywords.WIN_RATE_KEYWORDS) collect(word, 'winRate', strength);
     for (const word of keywords.EXCLUDE_WORDS) collect(word, 'excluded', 1);
-    return hits;
+    /** @type {LabelHit[]} */
+    const changes = [];
+    for (const word of keywords.CHANGE_WORDS) {
+      for (const hit of hits) {
+        // "WR Delta", "Δ Win Rate", "win rate change"
+        const after = lower.slice(hit.end, hit.end + word.length + 2).trim();
+        const before = lower.slice(Math.max(0, hit.start - word.length - 2), hit.start).trim();
+        if (hit.kind === 'winRate' && (after.startsWith(word) || before.endsWith(word))) changes.push(hit);
+      }
+    }
+    for (const hit of changes) hit.kind = 'change';
+    for (const hit of hits) {
+      if (hit.kind === 'winRate' && AVERAGE_BEFORE.test(lower.slice(Math.max(0, hit.start - 40), hit.start))) hit.kind = 'excluded';
+    }
+    // "win probability" also contains "win": the longer, excluded label wins.
+    return hits.filter((hit) => hit.kind === 'excluded' || !hits.some((other) => other.kind === 'excluded' && other !== hit && other.start <= hit.start && other.end >= hit.end));
   }
 
   /**
@@ -108,7 +130,7 @@
         const lead = after.match(/^[\s:= ]*/)?.[0].length ?? 0;
         if (lead <= COUNT_GAP) {
           const count = parse.parseCount(after.slice(lead), { lang });
-          if (count && count.start === 0 && count.value >= 1) return count;
+          if (count && count.start === 0 && count.value >= 1 && after[lead + count.end] !== '+') return count;
         }
 
         // "1,234 games" / "(1.5K picks)"
@@ -117,7 +139,7 @@
         if (trail <= COUNT_GAP) {
           const head = before.slice(0, before.length - trail);
           const match = head.match(/[\d][\d.,\s   ]*(?:[kKmM]|Tsd\.?|Mio\.?)?$/);
-          if (match) {
+          if (match && !THRESHOLD_BEFORE.test(text.slice(0, at - trail - match[0].length))) {
             const count = parse.parseCount(match[0].trim(), { lang });
             if (count && count.value >= 1) return count;
           }
@@ -182,6 +204,44 @@
   }
 
   /**
+   * What a block of the page says. Read once per scan: neighbouring values share their blocks.
+   * @typedef {object} BlockFacts
+   * @property {string} text
+   * @property {boolean} noise
+   * @property {import('../parse.js').GameRecord | null} record
+   * @property {NumberToken[]} percents
+   * @property {LabelHit[]} labels
+   * @property {NumberToken | null} count
+   */
+
+  /**
+   * @param {Element} container
+   * @param {string} lang
+   * @param {Map<Element, BlockFacts | null>} blocks  Facts of the blocks read so far.
+   * @returns {BlockFacts | null}  null for a block too long to be a card.
+   */
+  function blockFacts(container, lang, blocks) {
+    const known = blocks.get(container);
+    if (known !== undefined) return known;
+    const { text, noise, parse } = MarginOverlay;
+    const content = text.textOf(container);
+    /** @type {BlockFacts | null} */
+    const facts =
+      content.length >= MAX_CONTAINER_TEXT
+        ? null
+        : {
+            text: content,
+            noise: noise.mentionsNoise(content),
+            record: parse.parseRecord(content, { lang }),
+            percents: parse.findNumbers(content, { lang }).filter((t) => t.kind === 'percent' || t.kind === 'delta'),
+            labels: findLabels(content),
+            count: findSampleCount(content, lang) ?? findSampleCount(attributeText(container), lang),
+          };
+    blocks.set(container, facts);
+    return facts;
+  }
+
+  /**
    * Win rate + game count pairs written near each other outside tables.
    * @param {Element} scope
    * @param {{ settings: Settings }} options
@@ -193,6 +253,8 @@
     const candidates = [];
     /** @type {Set<Element>} */
     const seen = new Set();
+    /** @type {Map<Element, BlockFacts | null>} */
+    const blocks = new Map();
 
     for (const element of elementsWithPercent(scope)) {
       if (element.closest(TABLE_SELECTOR) || noise.isExcludedElement(element)) continue;
@@ -204,22 +266,21 @@
 
       for (const token of parse.findNumbers(elementText, { lang })) {
         if (token.kind !== 'percent' && token.kind !== 'delta') continue;
-        const metric = tables.metricForToken(token, options.settings);
-        if (!metric) continue;
         const position = text.positionOf(element, token.start, token.end);
         const valueElement = position && text.containingElement(position);
         if (!position || !valueElement || seen.has(valueElement)) continue;
 
-        const match = pairInContainer(element, position, token.raw.length, lang);
-        if (!match) continue;
+        const match = pairInContainer(element, position, token, lang, blocks);
+        const metric = match && tables.metricForToken(token, options.settings, { meaning: match.meaning });
+        if (!match || !metric) continue;
         seen.add(valueElement);
         candidates.push({
           strategy: 'proximity',
           valueElement,
           position,
           token,
-          n: match.count.value,
-          nApproximate: match.count.approximate,
+          n: match.n,
+          nApproximate: match.approximate,
           sampleElement: match.container,
           container: match.container,
           metric,
@@ -232,48 +293,98 @@
   }
 
   /**
+   * Whether the game count in this block can belong to the value. A count with
+   * a percentage of its own ("223,892 games · 43.8% of games") is part of
+   * another statement, unless that percentage is a known share of the same
+   * games ("Pick rate 66.6% · 2,038 games").
+   * @param {Element} container
+   * @param {Text} valueNode
+   * @param {BlockFacts} facts  The container's.
+   * @param {string} lang
+   * @returns {boolean}
+   */
+  function isCountOfValue(container, valueNode, facts, lang) {
+    const { text } = MarginOverlay;
+    let tile = container;
+    for (;;) {
+      const smaller = [...tile.children].find((child) => findSampleCount(text.textOf(child), lang));
+      if (!smaller) break;
+      tile = smaller;
+    }
+    if (tile === container || tile.contains(valueNode)) return true;
+    const walker = container.ownerDocument.createTreeWalker(tile, NodeFilter.SHOW_TEXT);
+    const first = /** @type {Text | null} */ (walker.nextNode());
+    const from = first ? text.indexIn(container, first, 0) : -1;
+    const to = from + text.textOf(tile).length;
+    return facts.percents.every((p) => p.start < from || p.end > to || nearestLabel(facts.labels, p.start, p.end)?.kind === 'excluded');
+  }
+
+  /**
+   * @typedef {object} CardPair
+   * @property {Element} container
+   * @property {number} n
+   * @property {boolean} approximate
+   * @property {'winRate' | 'change'} meaning
+   * @property {number} confidence
+   */
+
+  /**
    * Walks up from the value to the smallest block that names it a win rate and
    * holds its game count.
    * @param {Element} element  Where the percentage was found.
    * @param {TextPosition} position
-   * @param {number} length  Characters in the value.
+   * @param {NumberToken} token
    * @param {string} lang
-   * @returns {{ container: Element, count: NumberToken, confidence: number } | null}
+   * @param {Map<Element, BlockFacts | null>} blocks
+   * @returns {CardPair | null}
    */
-  function pairInContainer(element, position, length, lang) {
-    const { text, noise, parse } = MarginOverlay;
+  function pairInContainer(element, position, token, lang, blocks) {
+    const { text } = MarginOverlay;
+    /** The label found in a block without any other percentage: "52.98% / Win Rate" as one tile. @type {LabelHit | null} */
+    let ownLabel = null;
     let container = /** @type {Element | null} */ (element);
     for (let level = 0; container && level <= MAX_LEVELS; level++, container = container.parentElement) {
       if (container === container.ownerDocument.body) break;
-      const containerText = text.textOf(container);
-      if (containerText.length >= MAX_CONTAINER_TEXT) break;
+      const facts = blockFacts(container, lang, blocks);
+      if (!facts) break;
+      const { record, percents, count } = facts;
 
       // Where is our value inside this block?
-      const range = container.ownerDocument.createRange();
-      range.setStart(container, 0);
-      range.setEnd(position.startNode, position.startOffset);
-      const start = range.toString().length;
-      const end = start + length;
+      const start = text.indexIn(container, position.startNode, position.startOffset);
+      const end = start + token.raw.length;
 
-      const percents = parse.findNumbers(containerText, { lang }).filter((t) => t.kind === 'percent' || t.kind === 'delta');
-      if (percents.length > MAX_PERCENTS_IN_CONTAINER) return null;
+      if (record && !token.signed && !facts.noise) {
+        const n = MarginOverlay.tables.gamesConfirmedBy(record, token);
+        if (n !== null) {
+          return { container, n, approximate: false, meaning: 'winRate', confidence: STRONG_CONFIDENCE };
+        }
+      }
 
-      const label = nearestLabel(findLabels(containerText), start, Math.max(end, start + 1));
+      if (percents.length > MAX_PERCENTS_IN_CONTAINER && !ownLabel) return null;
+
+      /** @type {LabelHit | null} */
+      const label = ownLabel ?? nearestLabel(facts.labels, start, Math.max(end, start + 1));
       if (!label) continue;
       if (label.kind === 'excluded') return null;
-      if (noise.mentionsNoise(containerText)) return null;
+      if (facts.noise) return null;
+      if (percents.length === 1) ownLabel = label;
 
       // Another percentage between the label and ours belongs to that label.
       const between = percents.some((t) => {
         const tokenStart = t.start;
         return tokenStart !== start && ((label.end <= tokenStart && tokenStart < start) || (end <= tokenStart && tokenStart < label.start));
       });
-      if (between) return null;
+      if (!ownLabel && between) return null;
 
-      const count = findSampleCount(containerText, lang) ?? findSampleCount(attributeText(container), lang);
       if (!count) continue;
-      const confidence = label.strength >= 1 ? STRONG_CONFIDENCE : WEAK_CONFIDENCE;
-      return { container, count, confidence };
+      if (!isCountOfValue(container, position.startNode, facts, lang)) return null;
+      return {
+        container,
+        n: count.value,
+        approximate: count.approximate,
+        meaning: label.kind === 'change' ? 'change' : 'winRate',
+        confidence: label.strength >= 1 ? STRONG_CONFIDENCE : WEAK_CONFIDENCE,
+      };
     }
     return null;
   }

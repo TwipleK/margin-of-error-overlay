@@ -6,10 +6,12 @@
  * - real <table> elements,
  * - ARIA grids (role=table/grid/treegrid with role=row and cell roles),
  * - "pseudo-tables": a container with ≥ 3 sibling rows that share a tag, a
- *   stable class signature and a child count, which is what most stats sites build.
+ *   stable class signature and a child count, which is what most stats sites
+ *   build. A strip of cards with the labels on its left is the same thing
+ *   turned sideways: every card is a "row", the label block is the header.
  *
  * Columns are recognised by their header (keywords in shared/keywords.js). Without
- * usable headers, they are inferred from the values, with lower confidence.
+ * a header, they are inferred from the values, with lower confidence.
  */
 
 /**
@@ -17,16 +19,41 @@
  */
 
 /**
+ * @typedef {{ text: string, hint: string }} HeaderLabel  A header's own text, and its title / aria-label.
+ */
+
+/**
  * @typedef {object} TableModel
  * @property {Element} container
- * @property {string[] | null} labels  Header label per column, or null if the table has no header row.
+ * @property {HeaderLabel[] | null} labels  Header label per column, or null if the table has no header row.
  * @property {GridRow[]} rows  Body rows.
+ * @property {boolean} [loose]  The header was found outside the rows' container, or has another number of cells than
+ *   the rows (then its columns are matched from the right). Its columns need more proof.
+ */
+
+/**
+ * How a column writes its rates.
+ * - percent: "52.7%".
+ * - bare: the same number without "%", "52.70".
+ * - fraction: "0.527" or ".527".
+ * @typedef {'percent' | 'bare' | 'fraction'} ValueStyle
+ */
+
+/**
+ * Where a row's game count comes from.
+ * - column: a column of counts.
+ * - phrase: a cell that says "2,038 games" next to something else.
+ * - record: a cell that says "229W 141L" or "6890 - 5977 - 309".
+ * - winsLosses: a column of wins and a column of losses, added up.
+ * @typedef {{ kind: 'column' | 'phrase' | 'record', index: number } | { kind: 'winsLosses', wins: number, losses: number }} SampleSource
  */
 
 /**
  * @typedef {object} ColumnPair
  * @property {number} valueColumn
- * @property {number} sampleColumn
+ * @property {ValueStyle} style
+ * @property {'winRate' | 'change' | 'unknown'} meaning  unknown: guessed from the values alone, so nothing says it's a win rate.
+ * @property {SampleSource} sample
  * @property {number} confidence
  */
 
@@ -44,6 +71,13 @@
   const CLASSIFY_SAMPLE_ROWS = 60;
   const HEADERLESS_CONFIDENCE = 0.75;
   const AMBIGUOUS_HEADERLESS_CONFIDENCE = 0.55;
+  /** Wins and losses that add up to the shown percentage prove what the column is. */
+  const VERIFIED_CONFIDENCE = 0.95;
+  /** How far up from the rows a separate header may sit. */
+  const HEADER_LEVELS = 2;
+  /** A block with more text or elements than this isn't a header. */
+  const MAX_HEADER_TEXT = 600;
+  const MAX_HEADER_ELEMENTS = 400;
 
   const ARIA_TABLE = '[role="table"], [role="grid"], [role="treegrid"]';
   const ARIA_CELL = '[role="cell"], [role="gridcell"], [role="columnheader"], [role="rowheader"]';
@@ -51,38 +85,58 @@
   // ---------------------------------------------------------------- reading tables
 
   /**
-   * Places cells by column, repeating a cell that spans several columns.
-   * @param {Iterable<Element>} cells
-   * @returns {GridRow}
+   * @param {Element} cell
+   * @param {string} attribute  colspan or rowspan
    */
-  function toGridRow(cells) {
-    /** @type {GridRow} */
-    const row = [];
-    for (const cell of cells) {
-      const span = Math.min(20, Math.max(1, Number(cell.getAttribute('colspan')) || 1));
-      for (let i = 0; i < span; i++) row.push(cell);
-    }
-    return row;
+  function spanOf(cell, attribute) {
+    return Math.min(1000, Math.max(1, Number(cell.getAttribute(attribute)) || 1));
+  }
+
+  /**
+   * Places the cells of each row by column. A cell that spans several columns
+   * or rows is repeated in each of them.
+   * @param {Element[][]} rows
+   * @returns {GridRow[]}
+   */
+  function toGrid(rows) {
+    /** Cells reaching down from earlier rows, by column. @type {({ cell: Element, rowsLeft: number } | undefined)[]} */
+    const reachingDown = [];
+    return rows.map((cells) => {
+      /** @type {GridRow} */
+      const row = [];
+      const fillFromAbove = () => {
+        for (let above = reachingDown[row.length]; above && above.rowsLeft > 0; above = reachingDown[row.length]) {
+          above.rowsLeft--;
+          row.push(above.cell);
+        }
+      };
+      for (const cell of cells) {
+        fillFromAbove();
+        const rowsLeft = spanOf(cell, 'rowspan') - 1;
+        for (let i = Math.min(20, spanOf(cell, 'colspan')); i > 0; i--) {
+          reachingDown[row.length] = { cell, rowsLeft };
+          row.push(cell);
+        }
+      }
+      fillFromAbove();
+      return row;
+    });
   }
 
   /**
    * One label per column, joining stacked header rows ("Blue side" over "Win rate").
    * @param {GridRow[]} headerRows
-   * @returns {string[] | null}
+   * @returns {HeaderLabel[] | null}
    */
   function labelsOf(headerRows) {
     if (headerRows.length === 0) return null;
     const width = Math.max(...headerRows.map((row) => row.length));
-    /** @type {string[]} */
+    /** @type {HeaderLabel[]} */
     const labels = [];
     for (let column = 0; column < width; column++) {
-      labels.push(
-        headerRows
-          .map((row) => row[column])
-          .filter((cell) => cell !== null && cell !== undefined)
-          .map((cell) => MarginOverlay.text.labelOf(/** @type {Element} */ (cell)))
-          .join(' ')
-      );
+      const cells = new Set(headerRows.map((row) => row[column]).filter((cell) => cell !== null && cell !== undefined));
+      const { text } = MarginOverlay;
+      labels.push({ text: [...cells].map((cell) => text.textOf(cell)).join(' '), hint: [...cells].map((cell) => text.hintOf(cell)).join(' ') });
     }
     return labels;
   }
@@ -92,19 +146,19 @@
    * @returns {TableModel}
    */
   function htmlTableModel(table) {
-    /** @type {GridRow[]} */
+    /** @type {Element[][]} */
     const headerRows = [];
-    /** @type {GridRow[]} */
+    /** @type {Element[][]} */
     const bodyRows = [];
     for (const row of table.rows) {
       const cells = [...row.cells];
       const inHead = row.parentElement?.tagName === 'THEAD';
       const allHeaderCells = cells.length > 0 && cells.every((cell) => cell.tagName === 'TH');
       // Header rows are in <thead>, or are leading rows made only of <th>.
-      if (inHead || (bodyRows.length === 0 && allHeaderCells)) headerRows.push(toGridRow(cells));
-      else if (cells.some((cell) => cell.tagName === 'TD')) bodyRows.push(toGridRow(cells));
+      if (inHead || (bodyRows.length === 0 && allHeaderCells)) headerRows.push(cells);
+      else if (cells.some((cell) => cell.tagName === 'TD')) bodyRows.push(cells);
     }
-    return { container: table, labels: labelsOf(headerRows), rows: bodyRows };
+    return { container: table, labels: labelsOf(toGrid(headerRows)), rows: toGrid(bodyRows) };
   }
 
   /**
@@ -112,17 +166,17 @@
    * @returns {TableModel}
    */
   function ariaGridModel(grid) {
-    /** @type {GridRow[]} */
+    /** @type {Element[][]} */
     const headerRows = [];
-    /** @type {GridRow[]} */
+    /** @type {Element[][]} */
     const bodyRows = [];
     for (const row of grid.querySelectorAll('[role="row"]')) {
       if (row.closest(ARIA_TABLE) !== grid) continue; // a row of a nested grid
       const cells = [...row.querySelectorAll(ARIA_CELL)].filter((cell) => cell.closest('[role="row"]') === row);
-      if (cells.some((cell) => cell.getAttribute('role') === 'columnheader')) headerRows.push(toGridRow(cells));
-      else bodyRows.push(toGridRow(cells));
+      if (cells.some((cell) => cell.getAttribute('role') === 'columnheader')) headerRows.push(cells);
+      else bodyRows.push(cells);
     }
-    return { container: grid, labels: labelsOf(headerRows), rows: bodyRows };
+    return { container: grid, labels: labelsOf(toGrid(headerRows)), rows: toGrid(bodyRows) };
   }
 
   /**
@@ -136,40 +190,108 @@
   }
 
   /**
-   * A header row names at least one column we know and holds no percentages.
-   * @param {Element} row
-   * @returns {boolean}
+   * @param {Element} row  A possible header row.
+   * @returns {{ winRate: boolean, sample: boolean }}  Which known columns it names. A row holding a percentage names none.
    */
-  function isHeaderRow(row) {
-    const cells = [...row.children];
-    const namesAColumn = cells.some((cell) => {
-      const label = MarginOverlay.keywords.classifyLabel(MarginOverlay.text.labelOf(cell));
-      return label.winRate > 0 || label.sample > 0;
-    });
-    return namesAColumn && !cells.some((cell) => MarginOverlay.parse.parsePercent(MarginOverlay.text.textOf(cell)));
+  function columnsNamedBy(row) {
+    const { keywords, parse, text } = MarginOverlay;
+    let winRate = false;
+    let sample = false;
+    for (const cell of row.children) {
+      const label = text.textOf(cell);
+      if (parse.parsePercent(label)) return { winRate: false, sample: false };
+      const names = keywords.classifyHeader(label, text.hintOf(cell));
+      winRate ||= names.winRate > 0;
+      sample ||= names.sample > 0;
+    }
+    return { winRate, sample };
   }
 
   /**
-   * Finds the header of a pseudo-table: its first row, a sibling just before the
-   * rows, or the last row of a separate header container just before the row container.
+   * Blocks before the rows that could hold their header: the siblings just
+   * before them, and what comes just before their container (or its parent).
+   * @param {Element} firstRow
+   * @returns {Element[]}
+   */
+  function headerSources(firstRow) {
+    /** @type {Element[]} */
+    const sources = [];
+    for (let sibling = firstRow.previousElementSibling, i = 0; sibling && i < 3; sibling = sibling.previousElementSibling, i++) sources.push(sibling);
+    let container = firstRow.parentElement;
+    for (let level = 0; container && level < HEADER_LEVELS; level++, container = container.parentElement) {
+      if (container.previousElementSibling) sources.push(container.previousElementSibling);
+    }
+    return sources;
+  }
+
+  /**
+   * Finds the header of a pseudo-table: its first row, or a row in one of the
+   * blocks before it. A header may have fewer or more cells than the rows (an
+   * icon, a rank); then the last ones belong together, and both the win rate
+   * and the games must be named.
    * @param {Element[]} rows
    * @returns {{ header: Element | null, bodyRows: Element[] }}
    */
   function findPseudoHeader(rows) {
+    const { text, keywords, parse } = MarginOverlay;
     const [first] = rows;
-    if (isHeaderRow(first)) return { header: first, bodyRows: rows.slice(1) };
+    const inFirst = columnsNamedBy(first);
+    if (inFirst.winRate || inFirst.sample) return { header: first, bodyRows: rows.slice(1) };
 
-    const width = first.childElementCount;
-    /** @type {Element[]} */
-    const candidates = [];
-    for (let sibling = first.previousElementSibling, i = 0; sibling && i < 3; sibling = sibling.previousElementSibling, i++) {
-      candidates.push(sibling);
+    /** @type {Element | null} */
+    let uneven = null;
+    for (const source of headerSources(first)) {
+      const sourceText = text.textOf(source);
+      // A block that holds percentages is other content, not the header of these rows.
+      if (sourceText.length > MAX_HEADER_TEXT || parse.parsePercent(sourceText)) continue;
+      const names = keywords.classifyLabel(sourceText);
+      if (names.winRate === 0 && names.sample === 0 && !source.querySelector('[title], [aria-label]')) continue;
+      const inside = source.getElementsByTagName('*');
+      if (inside.length > MAX_HEADER_ELEMENTS) continue;
+      for (const candidate of [source, ...inside].reverse()) {
+        if (candidate.childElementCount < 2) continue;
+        const named = columnsNamedBy(candidate);
+        if (candidate.childElementCount === first.childElementCount && (named.winRate || named.sample)) return { header: candidate, bodyRows: rows };
+        if (!uneven && named.winRate && named.sample) uneven = candidate;
+      }
     }
-    const containerBefore = first.parentElement?.previousElementSibling;
-    if (containerBefore) candidates.push(containerBefore, ...[...containerBefore.children].reverse());
+    return { header: uneven, bodyRows: rows };
+  }
 
-    const header = candidates.find((candidate) => candidate.childElementCount === width && isHeaderRow(candidate)) ?? null;
-    return { header, bodyRows: rows };
+  /**
+   * Makes a list this long by adding or dropping entries at the start.
+   * @template T
+   * @param {T[]} list
+   * @param {number} width
+   * @param {T} filler
+   * @returns {T[]}
+   */
+  function alignRight(list, width, filler) {
+    return list.length >= width ? list.slice(list.length - width) : [...Array(width - list.length).fill(filler), ...list];
+  }
+
+  /**
+   * Rows that belong to the group but are built a little differently, such as
+   * a first row with an extra picture.
+   * @param {Element[]} rows
+   * @param {Element | null} header
+   * @returns {Element[]}  The group and those rows, in page order.
+   */
+  function withOddRows(rows, header) {
+    const { keywords } = MarginOverlay;
+    const [first] = rows;
+    const classes = new Set(keywords.stableClassNames(first.classList));
+    const group = new Set(rows);
+    return [...(first.parentElement?.children ?? [])].filter(
+      (element) =>
+        group.has(element) ||
+        (element !== header &&
+          !element.contains(header) &&
+          element.tagName === first.tagName &&
+          element.childElementCount >= 2 &&
+          Math.abs(element.childElementCount - first.childElementCount) <= 2 &&
+          [...element.classList].some((name) => classes.has(name)))
+    );
   }
 
   /**
@@ -191,12 +313,15 @@
     /** @type {TableModel[]} */
     const models = [];
     for (const rows of groups.values()) {
-      if (rows.length < MIN_ROWS) continue;
+      if (rows.length < MIN_ROWS || !/\d/.test(rows[1].textContent ?? '')) continue;
       const { header, bodyRows } = findPseudoHeader(rows);
+      const width = rows[0].childElementCount;
+      const labels = header && labelsOf([[...header.children]]);
       models.push({
         container,
-        labels: header ? labelsOf([toGridRow(header.children)]) : null,
-        rows: bodyRows.map((row) => toGridRow(row.children)),
+        labels: labels && alignRight(labels, width, { text: '', hint: '' }),
+        loose: header !== null && (header.parentElement !== container || header.childElementCount !== width),
+        rows: (header ? withOddRows(bodyRows, header) : bodyRows).map((row) => alignRight(/** @type {GridRow} */ ([...row.children]), width, null)),
       });
     }
     return models;
@@ -228,12 +353,15 @@
   /**
    * @typedef {object} ColumnFacts
    * @property {number} index
-   * @property {import('../../shared/keywords.js').LabelClass | null} label
+   * @property {import('../../shared/keywords.js').LabelClass | null} label  null if nothing is written above the column.
+   * @property {boolean} labelHasPercent  The header itself says "%", so whole numbers below it can be percentages.
    * @property {number} percentShare  Rows holding an unsigned percentage between 0 and 100.
    * @property {number} midPercentShare  Rows holding a percentage between 20 and 80 (win-rate territory).
    * @property {number} countShare  Rows holding a whole count ≥ 1 and no percentage.
    * @property {number} bigCountShare  Rows holding a count ≥ 10.
    * @property {number} deltaShare  Rows holding a signed percentage within ±30 ("+2.1%").
+   * @property {number} bareShare  Rows holding a number without "%" that could be a rate or change ("52.70").
+   * @property {number} bareMax  The largest of those, ignoring signs.
    */
 
   /**
@@ -248,12 +376,16 @@
     /** @type {ColumnFacts[]} */
     const facts = [];
     for (let index = 0; index < width; index++) {
+      const header = model.labels?.[index];
+      const label = header && (header.text.trim() || header.hint) ? keywords.classifyHeader(header.text, header.hint) : null;
       let rowsWithCell = 0;
       let percents = 0;
       let midPercents = 0;
       let counts = 0;
       let bigCounts = 0;
       let deltas = 0;
+      let bare = 0;
+      let bareMax = 0;
       for (const row of sample) {
         const cell = row[index];
         if (!cell) continue;
@@ -269,6 +401,11 @@
           deltas++;
           continue;
         }
+        const plain = parse.parsePlainRate(cellText, { lang });
+        if (plain && Math.abs(plain.value) <= (plain.signed ? MAX_DELTA : 100)) {
+          bare++;
+          bareMax = Math.max(bareMax, Math.abs(plain.value));
+        }
         const count = parse.parseCount(cellText, { lang });
         if (count && count.value >= 1) {
           counts++;
@@ -276,18 +413,74 @@
         }
       }
       const share = (/** @type {number} */ x) => (rowsWithCell ? x / rowsWithCell : 0);
-      const labelText = model.labels?.[index];
       facts.push({
         index,
-        label: labelText ? keywords.classifyLabel(labelText) : null,
+        label,
+        labelHasPercent: /%/.test(header?.text ?? ''),
         percentShare: share(percents),
         midPercentShare: share(midPercents),
         countShare: share(counts),
         bigCountShare: share(bigCounts),
         deltaShare: share(deltas),
+        bareShare: share(bare),
+        bareMax,
       });
     }
     return facts;
+  }
+
+  /**
+   * How the column writes rates, or null if its cells don't hold any.
+   * @param {ColumnFacts} facts
+   * @returns {ValueStyle | null}
+   */
+  function styleOf(facts) {
+    if (facts.percentShare + facts.deltaShare >= MIN_PARSED_SHARE) return 'percent';
+    // A whole column at or below 1 can't be win rates in percent, so it's 0.52 for 52%.
+    // A change stays in points: "+0.8" next to a win rate means 0.8 points.
+    if (facts.bareShare >= MIN_PARSED_SHARE) return facts.bareMax <= 1 && !facts.label?.change ? 'fraction' : 'bare';
+    if (facts.labelHasPercent && facts.countShare >= MIN_PARSED_SHARE) return 'bare';
+    return null;
+  }
+
+  /**
+   * A column of ranks looks like small counts: 1, 2, 3, … in any order.
+   * @param {TableModel} model
+   * @param {number} index
+   * @param {string} lang
+   * @returns {boolean}
+   */
+  function isRankColumn(model, index, lang) {
+    const { parse, text } = MarginOverlay;
+    const values = new Set();
+    let found = 0;
+    for (const row of model.rows) {
+      const cell = row[index];
+      const count = cell && parse.parseCount(text.textOf(cell), { lang });
+      if (!count) continue;
+      found++;
+      values.add(count.value);
+    }
+    if (values.size === 0) return false;
+    const spread = Math.max(...values) - Math.min(...values);
+    return Math.max(...values) <= found || (values.size >= found * 0.8 && spread < found * 1.25);
+  }
+
+  /**
+   * With a loose header the columns are a guess, so a cell must hold just one
+   * number (a change such as "+1.4" may follow). A cell with several numbers is
+   * a card of its own, and the label above it doesn't say which one it means.
+   * @param {TableModel} model
+   * @param {number} index
+   * @param {string} lang
+   * @returns {boolean}
+   */
+  function holdsOneNumber(model, index, lang) {
+    const { parse, text } = MarginOverlay;
+    return model.rows.slice(0, CLASSIFY_SAMPLE_ROWS).every((row) => {
+      const cell = row[index];
+      return !cell || parse.findNumbers(text.textOf(cell), { lang }).filter((token) => !token.signed).length <= 1;
+    });
   }
 
   /**
@@ -320,46 +513,209 @@
   }
 
   /**
+   * Share of rows for which this source gives a count.
+   * @param {TableModel} model
+   * @param {SampleSource} source
+   * @param {string} lang
+   */
+  function shareWithSample(model, source, lang) {
+    const rows = model.rows.slice(0, CLASSIFY_SAMPLE_ROWS);
+    return rows.filter((row) => readSample(row, source, lang)).length / Math.max(1, rows.length);
+  }
+
+  /**
+   * The nearest column whose cells say "2,038 games" themselves.
+   * @param {TableModel} model
+   * @param {ColumnFacts[]} facts
+   * @param {number} valueColumn
+   * @param {string} lang
+   * @returns {SampleSource | null}
+   */
+  function phraseSource(model, facts, valueColumn, lang) {
+    const byDistance = facts.map((f) => f.index).sort((a, b) => Math.abs(a - valueColumn) - Math.abs(b - valueColumn));
+    for (const index of byDistance) {
+      const source = /** @type {const} */ ({ kind: 'phrase', index });
+      if (shareWithSample(model, source, lang) >= MIN_PARSED_SHARE) return source;
+    }
+    return null;
+  }
+
+  /**
+   * Wins and losses that add up to this column's percentages: two columns, or
+   * a record such as "229W 141L". Matching numbers are better proof than a header.
+   * @param {TableModel} model
+   * @param {ColumnFacts[]} facts
+   * @param {number} valueColumn
+   * @param {ValueStyle} style
+   * @param {string} lang
+   * @returns {SampleSource | null}
+   */
+  function verifiedSource(model, facts, valueColumn, style, lang) {
+    /** @type {SampleSource[]} */
+    const sources = [];
+    const wins = facts.find((f) => f.label?.wins);
+    const losses = facts.find((f) => f.label?.losses);
+    if (wins && losses) sources.push({ kind: 'winsLosses', wins: wins.index, losses: losses.index });
+    for (const { index } of facts) sources.push({ kind: 'record', index });
+
+    const rows = model.rows.slice(0, CLASSIFY_SAMPLE_ROWS);
+    for (const source of sources) {
+      let matches = 0;
+      let misses = 0;
+      for (const row of rows) {
+        const sample = readSample(row, source, lang);
+        const token = readValue(row[valueColumn], style, lang);
+        if (!sample?.record || !token) continue;
+        if (gamesConfirmedBy(sample.record, token, style) !== null) matches++;
+        else misses++;
+      }
+      if (matches >= MIN_ROWS && matches >= (matches + misses) * 0.8) return source;
+    }
+    return null;
+  }
+
+  /**
    * Which columns hold win rates, which game count goes with each, and how sure we are.
    * @param {TableModel} model
    * @param {string} lang
    * @returns {ColumnPair[]}
    */
   function chooseColumns(model, lang) {
-    const facts = columnFacts(model, lang);
-
-    // With headers: a win-rate label over percentages (or over changes like "+2.1%"),
-    // and a sample label over counts.
-    const valueColumns = facts.filter(
-      (f) => f.label && f.label.winRate > 0 && !headerForbidsWinRate(f) && f.percentShare + f.deltaShare >= MIN_PARSED_SHARE
+    const facts = columnFacts(model, lang).filter((f) => !model.loose || holdsOneNumber(model, f.index, lang));
+    // "#" and "n" can be a rank or an id, so those must also look like counts.
+    const sampleColumns = facts.filter(
+      (f) => f.label && f.label.sample > 0 && f.countShare >= MIN_PARSED_SHARE && (f.label.sample === 1 || !isRankColumn(model, f.index, lang))
     );
-    const sampleColumns = facts.filter((f) => f.label && f.label.sample > 0 && f.countShare >= MIN_PARSED_SHARE);
     /** @type {ColumnPair[]} */
     const pairs = [];
-    for (const value of valueColumns) {
-      const sample = bestSampleColumn(sampleColumns, value.index, (f) => f.label?.sample ?? 0);
-      if (!sample || !value.label || !sample.label) continue;
-      const keywordScore = 0.5 + 0.25 * value.label.winRate + 0.25 * sample.label.sample;
-      const dataScore = Math.min(value.percentShare + value.deltaShare, sample.countShare) >= 0.9 ? 1 : 0.9;
-      pairs.push({ valueColumn: value.index, sampleColumn: sample.index, confidence: keywordScore * dataScore });
+    for (const value of facts) {
+      const style = styleOf(value);
+      if (!style || headerForbidsWinRate(value)) continue;
+      const strength = value.label?.winRate ?? 0;
+      const meaning = value.label?.change ? 'change' : 'winRate';
+      const styleScore = style === 'percent' ? 1 : 0.95;
+
+      if (strength > 0) {
+        const column = bestSampleColumn(sampleColumns, value.index, (f) => f.label?.sample ?? 0);
+        // "Count" may count something else (decks, players); wins and losses that match are better proof.
+        const verified = column?.label && column.label.sample < 1 && meaning === 'winRate' ? verifiedSource(model, facts, value.index, style, lang) : null;
+        if (column?.label && !verified) {
+          const keywordScore = 0.5 + 0.25 * strength + 0.25 * column.label.sample;
+          const dataScore = Math.min(value.percentShare + value.deltaShare + value.bareShare, column.countShare) >= 0.9 ? 1 : 0.9;
+          pairs.push({
+            valueColumn: value.index,
+            style,
+            meaning,
+            sample: { kind: 'column', index: column.index },
+            confidence: keywordScore * dataScore * styleScore,
+          });
+          continue;
+        }
+        const phrase = verified ? null : phraseSource(model, facts, value.index, lang);
+        if (phrase) {
+          pairs.push({ valueColumn: value.index, style, meaning, sample: phrase, confidence: (0.7 + 0.25 * strength) * styleScore });
+          continue;
+        }
+      }
+      // A header may also say "%" or "PCT" only; wins and losses that match prove it's a win rate.
+      if (meaning === 'winRate' && value.deltaShare === 0) {
+        const verified = verifiedSource(model, facts, value.index, style, lang);
+        if (verified) pairs.push({ valueColumn: value.index, style, meaning, sample: verified, confidence: VERIFIED_CONFIDENCE });
+      }
     }
     if (pairs.length > 0 || model.rows.length < MIN_ROWS_WITHOUT_HEADER) return pairs;
 
-    // Without usable headers: every value between 20% and 80% looks like a win rate,
-    // and a column of whole numbers ≥ 10 looks like a game count.
-    const likelyValues = facts.filter((f) => f.midPercentShare === 1 && !headerForbidsWinRate(f));
-    const likelySamples = facts.filter((f) => f.bigCountShare === 1 && f.percentShare === 0 && !(f.label?.noise ?? false));
+    // Without headers: every value between 20% and 80% looks like a win rate, and a
+    // column of whole numbers ≥ 10 looks like a game count. A column that does have
+    // a header is what it says it is ("First Blood %"), so it is never guessed.
+    const likelyValues = facts.filter((f) => f.midPercentShare === 1 && !f.label);
+    const likelySamples = facts.filter(
+      (f) => f.bigCountShare === 1 && f.percentShare === 0 && !f.label?.noise && !f.label?.excluded && !isRankColumn(model, f.index, lang)
+    );
     const unambiguous = likelyValues.length === 1 && likelySamples.length === 1;
     for (const value of likelyValues) {
       const sample = bestSampleColumn(likelySamples, value.index, () => 1);
       if (!sample) continue;
       pairs.push({
         valueColumn: value.index,
-        sampleColumn: sample.index,
+        style: 'percent',
+        meaning: 'unknown',
+        sample: { kind: 'column', index: sample.index },
         confidence: unambiguous ? HEADERLESS_CONFIDENCE : AMBIGUOUS_HEADERLESS_CONFIDENCE,
       });
     }
     return pairs;
+  }
+
+  // ---------------------------------------------------------------- reading cells
+
+  /**
+   * @param {Element | null | undefined} cell
+   * @param {ValueStyle} style
+   * @param {string} lang
+   * @returns {NumberToken | null}
+   */
+  function readValue(cell, style, lang) {
+    if (!cell) return null;
+    const { parse, text } = MarginOverlay;
+    const cellText = text.textOf(cell);
+    if (style === 'percent') return parse.parsePercent(cellText);
+    // Sites drop the decimals of a round number, so "50" can stand between "52.4" and "49.1".
+    const [token] = parse.findNumbers(cellText, { lang });
+    if (!token || token.approximate || token.kind === 'percent' || token.kind === 'delta') return null;
+    return Math.abs(token.value) <= (style === 'fraction' ? 1 : 100) ? token : null;
+  }
+
+  /**
+   * @typedef {object} RowSample
+   * @property {number} n
+   * @property {boolean} approximate
+   * @property {Element} element
+   * @property {import('../parse.js').GameRecord | null} record  Known when the count comes from wins and losses.
+   */
+
+  /**
+   * @param {GridRow} row
+   * @param {SampleSource} source
+   * @param {string} lang
+   * @returns {RowSample | null}
+   */
+  function readSample(row, source, lang) {
+    const { parse, text, proximity } = MarginOverlay;
+    const element = row[source.kind === 'winsLosses' ? source.wins : source.index];
+    if (!element) return null;
+    const cellText = text.textOf(element);
+    if (source.kind === 'winsLosses') {
+      const lossCell = row[source.losses];
+      const wins = parse.parseCount(cellText, { lang });
+      const losses = lossCell && parse.parseCount(text.textOf(lossCell), { lang });
+      if (!wins || !losses) return null;
+      const record = { wins: wins.value, losses: losses.value, ties: 0 };
+      return { n: wins.value + losses.value, approximate: wins.approximate || losses.approximate, element, record };
+    }
+    if (source.kind === 'record') {
+      const record = parse.parseRecord(cellText, { lang }) ?? parse.parseScore(cellText, { lang });
+      return record && { n: record.wins + record.losses + record.ties, approximate: false, element, record };
+    }
+    const count = source.kind === 'phrase' ? proximity.findSampleCount(cellText, lang) : parse.parseCount(cellText, { lang });
+    return count && { n: count.value, approximate: count.approximate, element, record: null };
+  }
+
+  /**
+   * The number of games behind a record, if its wins give exactly the shown
+   * value (allowing for rounding). Some sites count ties, some leave them out.
+   * @param {import('../parse.js').GameRecord} record
+   * @param {NumberToken} token
+   * @param {ValueStyle} [style]
+   * @returns {number | null}
+   */
+  function gamesConfirmedBy(record, token, style = 'percent') {
+    const { wins, losses, ties } = record;
+    for (const games of [wins + losses + ties, wins + losses]) {
+      const share = (wins / Math.max(1, games)) * (style === 'fraction' ? 1 : 100);
+      if (games >= 1 && Math.abs(share - token.value) <= 0.51 * 10 ** -token.decimals) return games;
+    }
+    return null;
   }
 
   // ---------------------------------------------------------------- pairs
@@ -367,10 +723,11 @@
   /**
    * The metric automatically detected win rates get.
    * @param {Settings} settings
+   * @param {Scale} [scale]
    * @returns {Metric}
    */
-  function winRateMetric(settings) {
-    return { name: 'Win rate', valueType: 'rate', reference: settings.winRateReference / 100, scale: 'percent' };
+  function winRateMetric(settings, scale = 'percent') {
+    return { name: 'Win rate', valueType: 'rate', reference: settings.winRateReference / 100, scale };
   }
 
   /**
@@ -380,15 +737,24 @@
   const WIN_RATE_CHANGE_METRIC = Object.freeze({ name: 'Win rate \u0394', valueType: 'change', reference: 0, scale: 'percent' });
 
   /**
-   * The built-in metric for a percentage found next to a win-rate label.
+   * The metric for a column of percentages nobody labelled. The margin holds
+   * for any share, but only a win rate has a reason to be compared with 50%.
+   * @type {Readonly<Metric>}
+   */
+  const UNKNOWN_RATE_METRIC = Object.freeze({ name: 'Rate', valueType: 'rate', reference: null, scale: 'percent' });
+
+  /**
+   * The built-in metric for a number found next to a win-rate label.
    * @param {NumberToken} token
    * @param {Settings} settings
+   * @param {{ meaning?: ColumnPair['meaning'], style?: ValueStyle }} [context]
    * @returns {Metric | null}  null for values that are neither a win rate nor a plausible change.
    */
-  function metricForToken(token, settings) {
-    if (token.kind === 'percent' && token.value <= 100) return winRateMetric(settings);
-    if (token.kind === 'delta' && Math.abs(token.value) <= MAX_DELTA) return { ...WIN_RATE_CHANGE_METRIC };
-    return null;
+  function metricForToken(token, settings, { meaning = 'winRate', style = 'percent' } = {}) {
+    if (token.signed || meaning === 'change') return Math.abs(token.value) <= MAX_DELTA ? { ...WIN_RATE_CHANGE_METRIC } : null;
+    if (token.value > (style === 'fraction' ? 1 : 100)) return null;
+    if (meaning === 'unknown') return { ...UNKNOWN_RATE_METRIC };
+    return winRateMetric(settings, style === 'fraction' ? 'fraction' : 'percent');
   }
 
   /**
@@ -398,27 +764,25 @@
    * @returns {Candidate[]}
    */
   function findCandidates(scope, options) {
-    const { parse, text, noise } = MarginOverlay;
+    const { text, noise } = MarginOverlay;
     /** @type {Candidate[]} */
     const candidates = [];
 
     for (const model of findTableModels(scope)) {
       const lang = text.langOf(model.container);
-      for (const { valueColumn, sampleColumn, confidence } of chooseColumns(model, lang)) {
-        const columnLabel = model.labels?.[valueColumn] ?? '';
+      for (const { valueColumn, sample, style, meaning, confidence } of chooseColumns(model, lang)) {
+        const columnLabel = model.labels?.[valueColumn]?.text ?? '';
         for (const row of model.rows) {
           const valueCell = row[valueColumn];
-          const sampleCell = row[sampleColumn];
-          if (!valueCell || !sampleCell || valueCell === sampleCell) continue;
-          if (noise.isExcludedElement(valueCell)) continue;
-
-          const valueText = text.textOf(valueCell);
-          if (noise.mentionsNoise(valueText, columnLabel)) continue;
-          const token = parse.parsePercent(valueText);
-          const metric = token && metricForToken(token, options.settings);
-          if (!token || !metric) continue;
-          const count = parse.parseCount(text.textOf(sampleCell), { lang });
-          if (!count) continue;
+          if (!valueCell || noise.isExcludedElement(valueCell)) continue;
+          if (noise.mentionsNoise(text.textOf(valueCell), columnLabel)) continue;
+          const token = readValue(valueCell, style, lang);
+          const metric = token && metricForToken(token, options.settings, { meaning, style });
+          const count = readSample(row, sample, lang);
+          if (!token || !metric || !count) continue;
+          if (sample.kind === 'column' && count.element === valueCell) continue;
+          const n = count.record ? gamesConfirmedBy(count.record, token, style) : count.n;
+          if (n === null) continue;
 
           const position = text.positionOf(valueCell, token.start, token.end);
           const valueElement = position && text.containingElement(position);
@@ -429,9 +793,9 @@
             valueElement,
             position,
             token,
-            n: count.value,
+            n,
             nApproximate: count.approximate,
-            sampleElement: sampleCell,
+            sampleElement: count.element,
             container: model.container,
             metric,
             confidence,
@@ -443,7 +807,7 @@
     return candidates;
   }
 
-  const api = { findCandidates, findTableModels, chooseColumns, metricForToken };
+  const api = { findCandidates, findTableModels, chooseColumns, metricForToken, gamesConfirmedBy };
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;

@@ -47,6 +47,12 @@
       '09-headerless.html',
       '10-resort.html',
       '11-wpa.html',
+      '13-rank-column.html',
+      '14-bare-numbers.html',
+      '15-uneven-header.html',
+      '16-records.html',
+      '17-not-win-rates.html',
+      '18-tiles.html',
     ];
 
     (async () => {
@@ -57,7 +63,7 @@
         const section = document.createElement('section');
         section.lang = fixture.documentElement.lang || 'en';
         section.dataset.fixture = name;
-        section.append(...[...fixture.body.childNodes].map((node) => document.importNode(node, true)));
+        section.append(...[...fixture.querySelectorAll('head style'), ...fixture.body.childNodes].map((node) => document.importNode(node, true)));
         main.append(section);
         // Scripts from DOMParser don't run; fresh copies do.
         for (const original of section.querySelectorAll('script')) {

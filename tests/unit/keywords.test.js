@@ -52,3 +52,19 @@ test('win rate detection for teach mode defaults', () => {
   assert.equal(keywords.looksLikeWinRate('WPA'), false);
   assert.equal(keywords.looksLikeWinRate('First Blood %'), false);
 });
+
+test('stats of a model are excluded, changes and wins or losses are told apart', () => {
+  for (const header of ['WPA', 'Win Probability Added', 'Win probability', 'Win Shares', 'Siegwahrscheinlichkeit']) {
+    assert.ok(keywords.classifyLabel(header).excluded, header);
+    assert.equal(keywords.looksLikeWinRate(header), false, header);
+  }
+  assert.ok(keywords.classifyLabel('WR Delta').change);
+  assert.ok(keywords.classifyLabel('Δ Win Rate').change);
+  assert.equal(keywords.classifyLabel('Win Rate').change, false);
+  assert.ok(keywords.classifyLabel('W').wins && keywords.classifyLabel('L').losses);
+  assert.equal(keywords.classifyLabel('Games behind').sample, 0);
+  assert.equal(keywords.classifyHeader('#', 'Rank').sample, 0);
+  assert.ok(keywords.classifyHeader('#', '').sample > 0);
+  assert.ok(keywords.classifyHeader('', 'Win rate').winRate > 0, 'icon-only header');
+  assert.equal(keywords.classifyHeader('Win rate', 'Share of games won in this rank').excluded, false, 'an explanation does not change the header');
+});

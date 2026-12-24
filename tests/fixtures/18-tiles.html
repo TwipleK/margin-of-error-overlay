@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>18. Tiles and shared cells</title>
+<style>#tiles > div { display: flex; gap: 24px }</style></head>
+<body>
+<h2>18. Tiles with the label under the number</h2>
+<div id="tiles">
+  <div>
+    <div><div>52.98%</div><small>Win Rate</small></div>
+    <div><div>1.58%</div><small>WR Delta</small></div>
+    <div><div>51.4%</div><small>Game Avg WR</small></div>
+    <div><div>10.75%</div><small>Pick Rate</small></div>
+  </div>
+  <div>
+    <div><div>S+</div><small>Tier</small></div>
+    <div><div>4.34%</div><small>Ban Rate</small></div>
+    <div><div>324,012</div><small>Games</small></div>
+  </div>
+</div>
+<h3>The game count sits in the pick-rate cell</h3>
+<table id="shared">
+  <tr><th>Summoner spells</th><th>Pick rate</th><th>Win rate</th></tr>
+  <tr><td>Flash, Ignite</td><td><b>66.64%</b><br><small>2,038 games</small></td><td>51.86%</td></tr>
+  <tr><td>Flash, Teleport</td><td><b>31.33%</b><br><small>958 games</small></td><td>50.21%</td></tr>
+</table>
+</body>
+</html>

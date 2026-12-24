@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>14. Win rates without a percent sign</title>
+<style>.strip, .strip .cards, .grid, .grid .runes { display: flex; gap: 12px } .strip div div, .grid div div { text-align: center }</style></head>
+<body>
+<h2>14. Win rates without a percent sign</h2>
+<table id="bare">
+  <tr><th>Rank</th><th>Name</th><th>Win</th><th>Pick</th><th>Games</th></tr>
+  <tr><td>1</td><td>Alistar</td><td><span>52.70</span><br><small>+<b>1.38</b></small></td><td>6.83</td><td>204,883</td></tr>
+  <tr><td>2</td><td>Jarvan IV</td><td><span>50</span><br><small>+<b>1.39</b></small></td><td>8.30</td><td>249,199</td></tr>
+  <tr><td>3</td><td>Ahri</td><td><span>47.99</span><br><small>−<b>1.59</b></small></td><td>10.7</td><td>323,591</td></tr>
+</table>
+<h3>A strip of cards with the labels on its left, and explanations hidden in the page</h3>
+<div class="strip" id="strip">
+  <div><img alt=""><div>Counter</div><div>Win Rate</div><div>Delta <i hidden>Matchup win rate minus the usual win rate and tier</i></div><div>Pick Rate</div><div>Games</div></div>
+  <div><div class="cards">
+    <div><a><i hidden>Ahri wins against Garen 52.65% of the time</i><img alt=""></a><div>52.65</div><div>5.26</div><div>3.95</div><div>12,814</div></div>
+    <div><a><i hidden>Ahri wins against Yone 54.30% of the time</i><img alt=""></a><div>54.30</div><div>5.12</div><div>3.57</div><div>11,562</div></div>
+    <div><a><i hidden>Ahri wins against Sett 49.03% of the time</i><img alt=""></a><div>49.03</div><div>5.66</div><div>0</div><div>9</div></div>
+  </div></div>
+</div>
+<h3>Cells that hold several numbers of their own say nothing about which label they belong to</h3>
+<div class="grid">
+  <div><div>Win Rate</div><div>Pick Rate</div><div>Games</div></div>
+  <div class="runes" id="runes">
+    <div><p>42.4 0.0 85</p><p>45.9 0.0 135</p><p>66.7 0.1 54</p></div>
+    <div><p>49.6 0.1 234</p><p>53.0 0.2 645</p><p>53.2 0.7 212</p></div>
+    <div><p>53.5 5.3 171</p><p>52.9 0.1 116</p><p>54.8 9.0 141</p></div>
+  </div>
+</div>
+</body>
+</html>

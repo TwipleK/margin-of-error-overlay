@@ -289,3 +289,85 @@ test('a damaged selector in an imported rule finds nothing instead of throwing',
   const rule = { ...teachRule('11-wpa.html', '#wpa tbody tr td:nth-child(2)', '#wpa tbody tr td:nth-child(3)', WPA), rowSelector: 'tr[[' };
   assert.deepEqual(detect('11-wpa.html', {}, [rule]).summary, []);
 });
+
+// ---------------------------------------------------------------- structures found on real sites
+
+test('13. a rank column is never read as the game count', () => {
+  assert.deepEqual(detect('13-rank-column.html', { showLowConfidence: true }).summary, []);
+});
+
+test('14. win rates without "%": tables, and strips of cards with the labels on the left', () => {
+  const { summary, candidates } = detect('14-bare-numbers.html');
+  assert.deepEqual(
+    summary.map((s) => [s.raw, s.n]),
+    [
+      ['52.70', 204883],
+      ['50', 249199],
+      ['47.99', 323591],
+      ['52.65', 12814],
+      ['54.30', 11562],
+      ['49.03', 9],
+    ]
+  );
+  assert.ok(candidates.every((c) => c.metric.reference === 0.5 && c.metric.scale === 'percent'));
+});
+
+test('15. a header with fewer cells is matched from the right, and the first row counts too', () => {
+  const { summary } = detect('15-uneven-header.html');
+  assert.deepEqual(
+    summary.map((s) => [s.raw, s.n]),
+    [
+      ['55.1%', 4052],
+      ['53.4%', 2557],
+      ['52.9%', 3276],
+      ['52.8%', 1721],
+    ]
+  );
+});
+
+test('16. wins and losses give the game count when they match the shown percentage', () => {
+  const { summary, candidates } = detect('16-records.html');
+  assert.deepEqual(
+    summary.map((s) => [s.raw, s.n]),
+    [
+      ['.780', 82],
+      ['.610', 82],
+      ['.305', 82],
+      ['52.29%', 13176],
+      ['47.04%', 9316],
+      ['50.49%', 8193],
+      ['61.9%', 370],
+    ]
+  );
+  assert.equal(candidates[0].metric.scale, 'fraction');
+  assert.equal(candidates[0].metric.reference, 0.5);
+});
+
+test('17. first-blood rates, win probability, WPA and averages are left alone', () => {
+  assert.deepEqual(detect('17-not-win-rates.html', { showLowConfidence: true }).summary, []);
+});
+
+test('18. tiles: the win rate and its change use the games tile, the average does not', () => {
+  const { summary, candidates } = detect('18-tiles.html');
+  const found = Object.fromEntries(candidates.map((c) => [c.token.raw, c]));
+  assert.deepEqual(Object.keys(found).sort(), ['1.58%', '50.21%', '51.86%', '52.98%']);
+  assert.equal(found['52.98%'].n, 324012);
+  assert.equal(found['1.58%'].n, 324012);
+  assert.deepEqual(plain(found['1.58%'].metric), { name: 'Win rate \u0394', valueType: 'change', reference: 0, scale: 'percent' });
+  assert.deepEqual(summary.filter((s) => s.table === 'shared').map((s) => [s.raw, s.n]), [['51.86%', 2038], ['50.21%', 958]]);
+});
+
+test('9. percentages without any header are not called win rates, so nothing is compared with 50%', () => {
+  const { candidates } = detect('09-headerless.html');
+  assert.ok(candidates.length > 0 && candidates.every((c) => c.metric.reference === null && c.metric.name === 'Rate'));
+});
+
+test('no automatic match on any fixture compares something with 50% unless a win rate is named or proven', () => {
+  const names = fs.readdirSync(path.join(ROOT, 'tests', 'fixtures')).filter((name) => /^\d\d-/.test(name));
+  for (const name of names) {
+    for (const { metric } of detect(name, { showLowConfidence: true }).candidates) {
+      if (metric.name === 'Win rate') assert.equal(metric.valueType, 'rate', name);
+      else assert.notEqual(metric.reference, 0.5, `${name}: ${metric.name}`);
+    }
+  }
+});

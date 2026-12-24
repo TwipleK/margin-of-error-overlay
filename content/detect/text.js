@@ -22,35 +22,75 @@
   const INVISIBLE_PARENTS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE']);
 
   /**
-   * The element's text nodes in document order, each with the index where it starts in the joined text.
+   * True if two neighbouring pieces of text would be read as one word on the
+   * page. "52.4" + "%" belong together; a name and the count after it, in the
+   * next element, don't ("Ezreal" + "8,434 games").
+   * @param {Text} before
+   * @param {Text} after
+   * @returns {boolean}
+   */
+  function isContinued(before, after) {
+    if (before.parentNode === after.parentNode) return true;
+    if (/[\s+\-\u2212\u00B1.,(]$/.test(before.data)) return true;
+    return /^(?:[\s%.,)]|[kKmM](?![\p{L}\p{N}]))/u.test(after.data);
+  }
+
+  /**
+   * The element's text nodes in document order, each with the index where it
+   * starts in the joined text. Subtrees with the `hidden` attribute are left
+   * out: sites keep whole tooltips in them.
    * @param {Element} element
    * @returns {{ node: Text, start: number }[]}
    */
   function textChunks(element) {
-    const walker = element.ownerDocument.createTreeWalker(element, NodeFilter.SHOW_TEXT, {
-      acceptNode: (node) =>
-        INVISIBLE_PARENTS.has(node.parentElement?.tagName ?? '') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
-    });
     /** @type {{ node: Text, start: number }[]} */
     const chunks = [];
     let start = 0;
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      const text = /** @type {Text} */ (node);
-      chunks.push({ node: text, start });
-      start += text.data.length;
-    }
+    /** @type {Text | null} */
+    let previous = null;
+    // A plain walk instead of a TreeWalker: this runs thousands of times per scan.
+    /** @param {Element} parent */
+    const visit = (parent) => {
+      for (let node = parent.firstChild; node; node = node.nextSibling) {
+        if (node.nodeType === Node.ELEMENT_NODE) {
+          const child = /** @type {Element} */ (node);
+          if (!INVISIBLE_PARENTS.has(child.tagName) && !child.hasAttribute('hidden')) visit(child);
+        } else if (node.nodeType === Node.TEXT_NODE) {
+          const text = /** @type {Text} */ (node);
+          if (text.data === '') continue;
+          if (previous && !isContinued(previous, text)) start++; // room for the space textOf puts there
+          chunks.push({ node: text, start });
+          start += text.data.length;
+          previous = text;
+        }
+      }
+    };
+    visit(element);
     return chunks;
   }
 
   /**
-   * The element's visible text (all text nodes joined, without scripts and styles).
+   * The element's visible text: all text nodes joined, with a space where two
+   * elements meet, without scripts, styles and hidden parts.
    * @param {Element} element
    * @returns {string}
    */
   function textOf(element) {
-    return textChunks(element)
-      .map((chunk) => chunk.node.data)
-      .join('');
+    let text = '';
+    for (const { node, start } of textChunks(element)) text += (start > text.length ? ' ' : '') + node.data;
+    return text;
+  }
+
+  /**
+   * Where a text node's character sits in textOf(element).
+   * @param {Element} element
+   * @param {Text} node
+   * @param {number} offset
+   * @returns {number}  -1 if the node isn't part of the element's text.
+   */
+  function indexIn(element, node, offset) {
+    const chunk = textChunks(element).find((c) => c.node === node);
+    return chunk ? chunk.start + offset : -1;
   }
 
   /**
@@ -98,19 +138,18 @@
   }
 
   /**
-   * A label for a header cell: its text, or the title / aria-label sites put on icon-only headers.
+   * What the title / aria-label attributes on a header cell say. Icon-only
+   * headers have nothing else; on others they are often whole explanations.
    * @param {Element} cell
    * @returns {string}
    */
-  function labelOf(cell) {
-    const attributeLabels = [cell.getAttribute('title'), cell.getAttribute('aria-label')];
-    for (const child of cell.querySelectorAll('[title], [aria-label]')) {
-      attributeLabels.push(child.getAttribute('title'), child.getAttribute('aria-label'));
-    }
-    return [textOf(cell), ...attributeLabels].filter(Boolean).join(' ');
+  function hintOf(cell) {
+    const hints = [];
+    for (const node of [cell, ...cell.querySelectorAll('[title], [aria-label]')]) hints.push(node.getAttribute('title'), node.getAttribute('aria-label'));
+    return hints.filter(Boolean).join(' ');
   }
 
-  const api = { textOf, positionOf, containingElement, langOf, labelOf };
+  const api = { textOf, indexIn, positionOf, containingElement, langOf, hintOf };
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;
