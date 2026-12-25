@@ -212,7 +212,7 @@ PRIVACY.md
 - `"permissions": ["storage", "activeTab", "scripting"]`
 - `"optional_host_permissions": ["*://*/*"]`. No host permissions at install, so there is no scary install warning.
 - `"background": { "service_worker": "background.js", "scripts": ["background.js"] }`. Chrome uses `service_worker` and Firefox uses `scripts`.
-- `"browser_specific_settings": { "gecko": { "id": "margin-of-error-overlay@clemens.dev", "strict_min_version": "<lowest version that supports everything used>" } }`
+- `"browser_specific_settings": { "gecko": { "id": "margin-of-error-overlay@twiplek.github.io", "strict_min_version": "<lowest version that supports everything used>" } }`
 - `"action"` with popup, `"options_ui"`, icons, and a `"commands"` entry for toggling the current site.
 - No `web_accessible_resources` (avoids fingerprinting).
 
@@ -427,6 +427,10 @@ Found in a real Firefox window; headless browsers don't show either:
 
 - Alt and the mouse wheel mean "back" and "forward" in Firefox. While peeking, the wheel scrolls the page instead.
 - Letting go of Alt opens Firefox's menu bar. After a peek it doesn't; a short tap (under 250 ms) still does.
+
+### Firefox add-on ID
+
+`margin-of-error-overlay@twiplek.github.io`, which belongs to the GitHub account of the project. It replaces an ID with a domain the author doesn't own. Never change it after the first submission.
 
 ### Clickable rows
 

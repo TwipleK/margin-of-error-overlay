@@ -107,6 +107,10 @@ No login is needed. If you like, paste:
 
 9. *Submit version*. After that, open the add-on's page in the Developer Hub and add the five pictures from `docs/store/images/en` with the captions from the listing files.
 
+### The add-on ID
+
+The package already contains the ID `margin-of-error-overlay@twiplek.github.io` (in `manifest.json`). It only looks like an email address; no mailbox is needed. Firefox recognises the add-on by it, so **it stays fixed after the first submission**: with another ID, an update would count as a different add-on.
+
 ### Known validation messages
 
 One warning, no errors: `KEY_FIREFOX_ANDROID_UNSUPPORTED_BY_MIN_VERSION`. It says Firefox for *Android* understands the data-collection key only from version 142, while the package allows 140. The extension isn't offered for Android, and 140 is the long-term support version (ESR), so it stays as it is.

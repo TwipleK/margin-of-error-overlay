@@ -50,7 +50,7 @@
   },
   "browser_specific_settings": {
     "gecko": {
-      "id": "margin-of-error-overlay@clemens.dev",
+      "id": "margin-of-error-overlay@twiplek.github.io",
       "strict_min_version": "140.0",
       "data_collection_permissions": {
         "required": [

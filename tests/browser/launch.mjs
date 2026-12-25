@@ -18,7 +18,7 @@ import contentFiles from '../../shared/content-files.js';
 const { CONTENT_FILES } = contentFiles;
 
 export const EXTENSION_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-export const GECKO_ID = 'margin-of-error-overlay@clemens.dev';
+export const GECKO_ID = 'margin-of-error-overlay@twiplek.github.io';
 
 // Firefox gives every extension a random internal UUID per profile. Fixing it
 // gives the extension pages a known moz-extension:// address.
