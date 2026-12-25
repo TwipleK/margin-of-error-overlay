@@ -412,6 +412,13 @@ Pages from lolalytics, op.gg, coachless.gg, aoestats, limitlesstcg, 17lands, Met
 
 - Alt+Shift+M can't switch a site on by itself. Chrome doesn't allow the permission prompt from a shortcut. Firefox 162 looks for the prompt's window in the hidden background page and fails. So the shortcut switches a site off directly and opens the popup to switch it on, the same in both browsers.
 
+### Peek mode and Alt
+
+Found in a real Firefox window; headless browsers don't show either:
+
+- Alt and the mouse wheel mean "back" and "forward" in Firefox. While peeking, the wheel scrolls the page instead.
+- Letting go of Alt opens Firefox's menu bar. After a peek it doesn't; a short tap (under 250 ms) still does.
+
 ### Icon
 
 - `icon-128.png` has 16 px of clear space on each side, as the Chrome Web Store asks. The smaller ones fill their square.

@@ -13,6 +13,10 @@
    */
   const OVERLAP_X = 6;
   const RAISE = 0.62;
+  /** A shorter press of Alt is meant for the browser: it opens the menu bar. */
+  const TAP_MS = 250;
+  /** Pixels per "line" for mice that report lines instead of pixels. */
+  const LINE_PX = 18;
 
   const STYLES = `
     .peek { position: fixed; inset: 0; pointer-events: none; }
@@ -43,6 +47,7 @@
   /** @type {{ annotation: Annotation, badge: HTMLElement }[]} */
   let badges = [];
   let frame = 0;
+  let shownAt = 0;
   let running = false;
 
   /**
@@ -105,6 +110,8 @@
     layer.append(...badges.map((b) => b.badge));
     shadow.append(layer);
     place();
+    shownAt = performance.now();
+    if (currentSettings().peekKey === 'Alt' && isFirefox()) window.addEventListener('wheel', onWheel, { passive: false, capture: true });
     window.addEventListener('scroll', schedulePlace, { passive: true, capture: true });
     window.addEventListener('resize', schedulePlace, { passive: true });
   }
@@ -116,8 +123,41 @@
     layer.remove();
     layer = null;
     badges = [];
+    window.removeEventListener('wheel', onWheel, { capture: true });
     window.removeEventListener('scroll', schedulePlace, { capture: true });
     window.removeEventListener('resize', schedulePlace);
+  }
+
+  // ---------------------------------------------------------------- scrolling
+
+  function isFirefox() {
+    return navigator.userAgent.includes('Firefox/');
+  }
+
+  /**
+   * The closest element around `start` that can scroll this way, or the page.
+   * @param {EventTarget | null} start
+   * @param {number} deltaY
+   * @returns {Element}
+   */
+  function scrollerFor(start, deltaY) {
+    for (let element = start instanceof Element ? start : null; element && element !== document.body; element = element.parentElement) {
+      const room = deltaY > 0 ? element.scrollHeight - element.clientHeight - element.scrollTop > 1 : element.scrollTop > 0;
+      if (room && /auto|scroll/.test(getComputedStyle(element).overflowY)) return element;
+    }
+    return document.scrollingElement ?? document.documentElement;
+  }
+
+  /**
+   * In Firefox, Alt and the mouse wheel mean "back" and "forward". Someone who
+   * holds Alt to peek wants to scroll, so this scrolls instead.
+   * @param {WheelEvent} event
+   */
+  function onWheel(event) {
+    if (!event.altKey || event.ctrlKey || event.shiftKey || !event.cancelable) return;
+    event.preventDefault();
+    const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? LINE_PX : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? window.innerHeight : 1;
+    scrollerFor(event.target, event.deltaY).scrollBy(event.deltaX * unit, event.deltaY * unit);
   }
 
   // ---------------------------------------------------------------- keys
@@ -134,7 +174,10 @@
 
   /** @param {KeyboardEvent} event */
   function onKeyUp(event) {
-    if (event.key === currentSettings().peekKey) hide();
+    if (event.key !== currentSettings().peekKey) return;
+    // Letting go of Alt would open the browser's menu bar after every peek.
+    if (event.key === 'Alt' && isShowing() && performance.now() - shownAt > TAP_MS) event.preventDefault();
+    hide();
   }
 
   function onVisibilityChange() {
