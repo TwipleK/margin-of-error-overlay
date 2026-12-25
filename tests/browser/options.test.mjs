@@ -295,3 +295,49 @@ test('Chrome: pages that change without loading keep the right marks', async () 
     await stop();
   }
 });
+
+test('Chrome: values under a transparent button have tooltips and can be taught, but not behind a banner', async () => {
+  const { browser, fixture, stop } = await start();
+  try {
+    const page = await browser.newPage();
+    await page.goto(fixture('20-covered-rows.html'));
+    await eventually(async () => (await countMarks(page)) === 3);
+    await page.evaluate(() => {
+      for (const button of document.querySelectorAll('#covered button')) button.addEventListener('click', () => (document.title = button.textContent ?? ''));
+    });
+    assert.match(await tooltipOf(page, '#covered [data-moe]'), /±4\.8%/, 'text that ignores the mouse, under a button');
+    assert.match(await tooltipOf(page, '#covered [data-moe]', 1), /±2\.0%/, 'text under a button');
+
+    // The site's own button still gets the click.
+    await page.click('#covered tbody tr:nth-child(2) button');
+    assert.equal(await page.title(), 'Open Zed');
+
+    await chromeWithPopup(browser, page, async (popup) => {
+      await popup.waitForSelector('#teach:not([hidden])');
+      await Promise.all([new Promise((resolve) => popup.once('close', resolve)), popup.click('#teach')]);
+    });
+    for (const column of [3, 4]) {
+      const point = await page.$eval(`#covered tbody tr:nth-child(1) td:nth-child(${column})`, (cell) => {
+        const rect = cell.getBoundingClientRect();
+        return { x: rect.left + 8, y: rect.top + rect.height / 2 };
+      });
+      await page.mouse.click(point.x, point.y);
+    }
+    await eventually(async () => /Found 3 pairs/.test(await overlayText(page)));
+    assert.equal(await page.title(), 'Open Zed', 'the button gets no click while teaching');
+    await page.keyboard.press('Escape');
+
+    // Behind something solid nobody sees the value, so there is no tooltip and no badge.
+    await page.evaluate(() => document.body.append(Object.assign(document.createElement('div'), { id: 'banner', style: 'position: fixed; inset: 0; background: white' })));
+    await page.mouse.move(2, 2);
+    await pause(300);
+    await hoverValue(page, '#covered [data-moe]');
+    assert.equal(await overlayText(page), '');
+    await page.keyboard.down('Alt');
+    await pause(200);
+    assert.equal(await overlayText(page), '');
+    await page.keyboard.up('Alt');
+  } finally {
+    await stop();
+  }
+});

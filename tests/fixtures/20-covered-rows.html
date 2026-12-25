@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>20. Covered rows</title>
+<style>
+  #covered tr { position: relative; }
+  #covered button { position: absolute; inset: 0; opacity: 0; }
+  /* Some sites also take the mouse away from the text itself. */
+  #covered tr:first-child td { pointer-events: none; }
+  #covered button { pointer-events: auto; }
+</style></head>
+<body>
+<h2>20. A transparent button over every row, as on sites whose rows are clickable</h2>
+<table id="covered">
+  <thead><tr><th>Champion</th><th>Win Rate</th><th>Impact</th><th>Games</th></tr></thead>
+  <tbody>
+    <tr><td>Ahri</td><td>53.1%</td><td>+0.8</td><td>412<button type="button">Open Ahri</button></td></tr>
+    <tr><td>Zed</td><td>48.7%</td><td>-1.2</td><td>2,310<button type="button">Open Zed</button></td></tr>
+    <tr><td>Lux</td><td>51.0%</td><td>+0.3</td><td>9,870<button type="button">Open Lux</button></td></tr>
+  </tbody>
+</table>
+</body>
+</html>

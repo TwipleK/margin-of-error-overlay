@@ -45,6 +45,7 @@ const EXPECTED = {
   '17-not-win-rates.html': [],
   '18-tiles.html': ['52.98%', '1.58%', '51.86%', '50.21%'],
   '19-wpa-cards.html': [],
+  '20-covered-rows.html': ['53.1%', '48.7%', '51.0%'],
 };
 const EXPECTED_TOTAL = Object.values(EXPECTED).flat().length;
 

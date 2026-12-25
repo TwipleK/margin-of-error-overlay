@@ -151,6 +151,24 @@
   }
 
   /**
+   * What lies under the mouse. If a see-through link or button covers a table
+   * row, that's the cell below it.
+   * @param {MouseEvent} event
+   * @returns {EventTarget | null}
+   */
+  function targetOf(event) {
+    const { text, overlay } = MarginOverlay;
+    const holdsShortNumber = (/** @type {Element} */ element) => {
+      // Large blocks are ruled out by their raw length: this runs while the mouse moves.
+      if ((element.textContent?.length ?? 0) > 400) return false;
+      const content = text.textOf(element).trim();
+      return content.length <= MAX_PICK_TEXT && /\d/.test(content);
+    };
+    if (event.target instanceof Element && holdsShortNumber(event.target)) return event.target;
+    return overlay.visibleElementAt(event.clientX, event.clientY, holdsShortNumber) ?? event.target;
+  }
+
+  /**
    * The element someone meant when clicking: the nearest one with a short text that holds a digit.
    * @param {EventTarget | null} target
    * @returns {Element | null}
@@ -619,7 +637,7 @@
     event.stopPropagation();
     event.stopImmediatePropagation();
     if (event.type !== 'click' || !state) return;
-    const element = pickTarget(event.target);
+    const element = pickTarget(targetOf(/** @type {MouseEvent} */ (event)));
     if (!element) {
       say(t('teachNoNumberThere'));
       return;
@@ -634,7 +652,7 @@
       showHover(null);
       return;
     }
-    showHover(pickTarget(event.target));
+    showHover(pickTarget(targetOf(event)));
   }
 
   /** @param {KeyboardEvent} event */

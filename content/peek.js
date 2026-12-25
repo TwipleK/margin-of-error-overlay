@@ -77,7 +77,7 @@
     return badge;
   }
 
-  /** Puts each badge after its value; hides those whose value is off screen. */
+  /** Puts each badge after its value; hides those whose value is off screen or behind a banner. */
   function place() {
     frame = 0;
     const width = document.documentElement.clientWidth || window.innerWidth;
@@ -85,7 +85,8 @@
     for (const { annotation, badge } of badges) {
       const rects = annotation.range.getClientRects();
       const rect = rects[rects.length - 1];
-      const visible = rect && rect.width > 0 && rect.bottom > 0 && rect.top < height && rect.right > 0 && rect.left < width;
+      const onScreen = rect && rect.width > 0 && rect.bottom > 0 && rect.top < height && rect.right > 0 && rect.left < width;
+      const visible = onScreen && !MarginOverlay.overlay.isCovered(annotation.candidate.valueElement, rect);
       badge.hidden = !visible;
       if (!visible) continue;
       const badgeHeight = badge.offsetHeight || 15;

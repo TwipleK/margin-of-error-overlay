@@ -428,6 +428,10 @@ Found in a real Firefox window; headless browsers don't show either:
 - Alt and the mouse wheel mean "back" and "forward" in Firefox. While peeking, the wheel scrolls the page instead.
 - Letting go of Alt opens Firefox's menu bar. After a peek it doesn't; a short tap (under 250 ms) still does.
 
+### Clickable rows
+
+Sites put a transparent link or button over a whole row, and sometimes take the mouse away from the text below (`pointer-events: none`). Tooltip and teach mode therefore look for the number at the mouse position, not only at the element the mouse meets. Something solid in between (a menu, a cookie banner) ends the search, and peek mode draws no badge there. The site's own clicks aren't touched.
+
 ### Icon
 
 - `icon-128.png` has 16 px of clear space on each side, as the Chrome Web Store asks. The smaller ones fill their square.

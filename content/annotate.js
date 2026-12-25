@@ -324,7 +324,9 @@
    * @returns {{ annotation: Annotation, rect: DOMRect } | null}
    */
   function annotationAt(target, x, y) {
-    const element = target instanceof Element ? target.closest('[data-moe]') : null;
+    let element = target instanceof Element ? target.closest('[data-moe]') : null;
+    // Perhaps a see-through link or button lies over the row.
+    if (!element && annotatedElements.size > 0) element = MarginOverlay.overlay.visibleElementAt(x, y, (e) => e.hasAttribute('data-moe'));
     if (!element) return null;
     for (const annotation of annotations.get(element) ?? []) {
       for (const rect of annotation.range.getClientRects()) {
