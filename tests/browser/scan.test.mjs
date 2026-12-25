@@ -44,6 +44,7 @@ const EXPECTED = {
   '16-records.html': ['.780', '.610', '.305', '52.29%', '47.04%', '50.49%', '61.9%'],
   '17-not-win-rates.html': [],
   '18-tiles.html': ['52.98%', '1.58%', '51.86%', '50.21%'],
+  '19-wpa-cards.html': [],
 };
 const EXPECTED_TOTAL = Object.values(EXPECTED).flat().length;
 

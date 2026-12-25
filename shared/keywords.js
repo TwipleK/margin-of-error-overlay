@@ -159,6 +159,15 @@
     return winRate > 0 && !excluded && !change;
   }
 
+  /**
+   * @param {string} text
+   * @returns {boolean}  True if the text names a change around 0, such as "WPA" or "WR Delta" (for teach mode's default type).
+   */
+  function looksLikeChange(text) {
+    const label = normalizeLabel(text);
+    return [...CHANGE_WORDS, 'wpa', 'probability added'].some((word) => containsWord(label, word));
+  }
+
   const HASHED_CLASS_PATTERNS = [
     /^css-[a-z0-9]+$/i, // emotion
     /^sc-[a-z]+$/i, // styled-components component id
@@ -200,6 +209,7 @@
     classifyHeader,
     containsNoise,
     looksLikeWinRate,
+    looksLikeChange,
     isUnstableClassName,
     stableClassNames,
   };

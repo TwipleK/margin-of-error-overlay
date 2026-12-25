@@ -47,6 +47,11 @@ test('generated class names are unstable', () => {
   assert.deepEqual(keywords.stableClassNames(['row', 'css-1x9z2k', 'odd']), ['odd', 'row']);
 });
 
+test('change detection for teach mode defaults', () => {
+  for (const label of ['WPA', 'wpa', 'WR Delta', 'Δ Win Rate', 'Win probability added']) assert.ok(keywords.looksLikeChange(label), label);
+  for (const label of ['Win Rate', 'Pick Rate', '']) assert.ok(!keywords.looksLikeChange(label), label);
+});
+
 test('win rate detection for teach mode defaults', () => {
   assert.equal(keywords.looksLikeWinRate('Win Rate'), true);
   assert.equal(keywords.looksLikeWinRate('WPA'), false);

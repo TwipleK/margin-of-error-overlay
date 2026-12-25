@@ -323,6 +323,12 @@
   "defaultMetricName": {
     "message": "Win rate"
   },
+  "defaultChangeName": {
+    "message": "Change"
+  },
+  "defaultValueName": {
+    "message": "Value"
+  },
   "welcomeTitle": {
     "message": "How far off could that win rate be?"
   },

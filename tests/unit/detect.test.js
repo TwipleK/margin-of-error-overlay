@@ -23,6 +23,7 @@ const DETECTION_FILES = [
   'content/detect/tables.js',
   'content/detect/proximity.js',
   'content/detect/index.js',
+  'content/teach.js',
 ];
 const sources = DETECTION_FILES.map((file) => fs.readFileSync(path.join(ROOT, file), 'utf8'));
 
@@ -370,4 +371,19 @@ test('no automatic match on any fixture compares something with 50% unless a win
       else assert.notEqual(metric.reference, 0.5, `${name}: ${metric.name}`);
     }
   }
+});
+
+test('teach mode only suggests 50% for win rates, never for WPA or an unlabelled small number', () => {
+  const { api } = load('19-wpa-cards.html');
+  /** @param {string[]} values */
+  const pairs = (values) => /** @type {any} */ (values.map((value) => ({ token: api.parse.parseMetricValue(value) })));
+  /** @param {string[]} values @param {string} label */
+  const guess = (values, label) => plain(api.teach.guessMetric(pairs(values), label));
+  const change = { valueType: 'change', reference: '0', scale: 'percent' };
+  assert.deepEqual(guess(['+0.10', '-1.33'], ''), change);
+  assert.deepEqual(guess(['0.8', '1.2'], 'WPA'), change, 'the name decides when no sign is shown');
+  assert.deepEqual(guess(['0.8', '1.2'], ''), { valueType: 'rate', reference: 'none', scale: 'percent' });
+  assert.deepEqual(guess(['12.1%', '8.4%'], 'Pick Rate'), { valueType: 'rate', reference: 'none', scale: 'percent' });
+  assert.deepEqual(guess(['52.1%', '48.4%'], ''), { valueType: 'rate', reference: '50', scale: 'percent' });
+  assert.deepEqual(guess(['0.523', '0.481'], 'Win Rate'), { valueType: 'rate', reference: '50', scale: 'fraction' });
 });

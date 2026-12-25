@@ -149,7 +149,7 @@
     return hints.filter(Boolean).join(' ');
   }
 
-  const api = { textOf, indexIn, positionOf, containingElement, langOf, hintOf };
+  const api = { textChunks, textOf, indexIn, positionOf, containingElement, langOf, hintOf };
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;

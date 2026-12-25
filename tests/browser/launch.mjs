@@ -255,6 +255,42 @@ export async function hoverValue(page, selector, index = 0) {
   return point;
 }
 
+/**
+ * The text the overlay shows right now (tooltip, peek badges, teach banner), in
+ * Chrome. Its Shadow DOM is closed, so only the DevTools protocol can read it.
+ * @param {import('puppeteer').Page} page
+ * @returns {Promise<string>}  '' while nothing is showing.
+ */
+export async function overlayText(page) {
+  const session = await page.createCDPSession();
+  try {
+    const { root } = await session.send('DOM.getDocument', { depth: -1, pierce: true });
+    /** @typedef {import('puppeteer').Protocol.DOM.Node} DomNode */
+    /** @type {(node: DomNode) => DomNode | undefined} */
+    const findHost = (node) => {
+      if (node.localName === 'margin-of-error-overlay') return node;
+      for (const child of node.children ?? []) {
+        const host = findHost(child);
+        if (host) return host;
+      }
+      return undefined;
+    };
+    /** @type {(node: DomNode) => string[]} */
+    const texts = (node) => {
+      if (node.localName === 'style' || node.attributes?.includes('hidden')) return [];
+      // A hidden tooltip keeps its text and is only transparent.
+      const classes = (node.attributes?.[node.attributes.indexOf('class') + 1] ?? '').split(' ');
+      if (classes.includes('tip') && !classes.includes('visible')) return [];
+      if (node.nodeType === 3) return [node.nodeValue.trim()];
+      return [...(node.children ?? []), ...(node.shadowRoots ?? [])].flatMap(texts);
+    };
+    const host = findHost(root);
+    return host ? texts(host).filter(Boolean).join(' ') : '';
+  } finally {
+    await session.detach();
+  }
+}
+
 // ------------------------------------------------------------------ the toolbar popup
 
 /**

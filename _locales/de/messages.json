@@ -323,6 +323,12 @@
   "defaultMetricName": {
     "message": "Winrate"
   },
+  "defaultChangeName": {
+    "message": "Veränderung"
+  },
+  "defaultValueName": {
+    "message": "Wert"
+  },
   "welcomeTitle": {
     "message": "Wie weit kann diese Winrate danebenliegen?"
   },

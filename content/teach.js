@@ -138,6 +138,19 @@
   }
 
   /**
+   * True if `parent` holds a number that isn't part of `element`, for example the
+   * games below a win rate. A number split in two ("52" and ".4%") counts as one.
+   * @param {Element} parent
+   * @param {Element} element
+   */
+  function addsAnotherNumber(parent, element) {
+    const { text } = MarginOverlay;
+    const isDecimalPart = (/** @type {string} */ s) => /^\s*[.,]\d/.test(s);
+    if (isDecimalPart(text.textOf(element))) return false;
+    return text.textChunks(parent).some(({ node }) => !element.contains(node) && /\d/.test(node.data) && !isDecimalPart(node.data));
+  }
+
+  /**
    * The element someone meant when clicking: the nearest one with a short text that holds a digit.
    * @param {EventTarget | null} target
    * @returns {Element | null}
@@ -154,6 +167,7 @@
     for (let parent = element.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
       const content = text.textOf(parent).trim();
       if (content.length > 16 || /\p{L}/u.test(content.replace(/[kKmM]\b/g, ''))) break;
+      if (addsAnotherNumber(parent, element)) break;
       element = parent;
     }
     return element;
@@ -282,19 +296,25 @@
   }
 
   /**
-   * Preselections for the form, from what the matched values look like.
+   * Preselections for the form, from the label and what the matched values look like.
+   * Without a label, only values around 50 count as win rates: comparing a WPA or
+   * a pick rate with 50% would be wrong, comparing with nothing never is.
    * @param {import('./detect/taught.js').RulePair[]} pairs
-   * @param {string} name
+   * @param {string} label  Empty if the page doesn't name the value.
    * @returns {{ valueType: 'rate' | 'change', reference: 'none' | '0' | '50', scale: 'percent' | 'fraction' }}
    */
-  function guessMetric(pairs, name) {
+  function guessMetric(pairs, label) {
+    const { keywords } = MarginOverlay;
     const values = pairs.map((p) => p.token.value);
-    const first = pairs[0]?.token;
-    const changeLike = first?.signed || (values.length > 0 && values.every((v) => Math.abs(v) <= 10) && values.some((v) => v < 0));
-    const valueType = changeLike ? 'change' : 'rate';
-    const reference = valueType === 'change' ? '0' : MarginOverlay.keywords.looksLikeWinRate(name) ? '50' : 'none';
     const fractionLike = pairs.length > 0 && pairs.every((p) => Math.abs(p.token.value) <= 1 && p.token.decimals >= 3);
-    return { valueType, reference, scale: fractionLike ? 'fraction' : 'percent' };
+    const scale = fractionLike ? 'fraction' : 'percent';
+
+    const smallWithNegatives = values.length > 0 && values.every((v) => Math.abs(v) <= 10) && values.some((v) => v < 0);
+    if (pairs[0]?.token.signed || smallWithNegatives || keywords.looksLikeChange(label)) return { valueType: 'change', reference: '0', scale };
+
+    const middle = [...values].sort((x, y) => x - y)[values.length >> 1] * (fractionLike ? 100 : 1);
+    const isWinRate = label ? keywords.looksLikeWinRate(label) : middle >= 30 && middle <= 70;
+    return { valueType: 'rate', reference: isWinRate ? '50' : 'none', scale };
   }
 
   /**
@@ -397,8 +417,10 @@
     if (!state) return;
     const editing = state.editing;
     const value = state.value ?? state.pairs[0]?.valueElement;
-    const name = editing?.metric.name ?? ((value && labelFor(value)) || t('defaultMetricName'));
-    const guess = guessMetric(state.pairs, name);
+    const label = editing?.metric.name ?? (value ? labelFor(value) : '');
+    const guess = guessMetric(state.pairs, label);
+    const defaultName = guess.valueType === 'change' ? 'defaultChangeName' : guess.reference === '50' ? 'defaultMetricName' : 'defaultValueName';
+    const name = label || t(defaultName);
 
     const form = /** @type {HTMLFormElement} */ (make('form'));
     const fields = {
