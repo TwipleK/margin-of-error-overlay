@@ -10,7 +10,7 @@ Margin of Error Overlay collects nothing.
   - rules you teach it: the site's host name, a page path pattern, CSS selectors and the name you gave the value. These stay on this device unless you export them yourself.
 - **Permissions:**
   - *storage*: for the settings and rules above.
-  - *activeTab* and *scripting*: to scan the current tab when you ask, through the popup or the keyboard shortcut.
+  - *activeTab* and *scripting*: to scan the current tab when you press a button in the popup.
   - *Access to a site* (asked for site by site, only when you switch a site on): to scan that site's pages when you open them. Switching the site off removes the permission.
 
 Firefox's data-collection declaration for this add-on is "none".

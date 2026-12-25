@@ -8,7 +8,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { launchChrome, startPlayground, chromeWithPopup, chromeExtensionErrors, extensionCopy, eventually, hoverValue, overlayText } from './launch.mjs';
+import { launchChrome, startPlayground, chromeWithPopup, chromeExtensionErrors, extensionCopy, eventually, hoverValue, overlayText, badgeTop } from './launch.mjs';
 
 const pause = (/** @type {number} */ ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /** @param {import('puppeteer').Page} page */
@@ -84,7 +84,9 @@ test('Chrome: settings on the options page act on an open page, and reset can be
     // Zed has 24 games: a warning until the limit is lower.
     await chromeWithPopup(browser, page, (popup) => popup.evaluate(() => chrome.storage.sync.set({ tooltipStyle: 'detailed' })));
     const smallSample = /small sample|few games/i;
-    assert.match(await tooltipOf(page, '#plain [data-moe]', 3), smallSample);
+    const detailed = await tooltipOf(page, '#plain [data-moe]', 3);
+    assert.match(detailed, smallSample);
+    for (const part of ['58.3%', '24 games', '50%']) assert.ok(detailed.includes(part), `${part} in: ${detailed}`);
     await type('#min-sample', '20');
     assert.doesNotMatch(await tooltipOf(page, '#plain [data-moe]', 3), smallSample);
 
@@ -121,6 +123,22 @@ test('Chrome: holding Alt shows badges, except while typing or with another key'
     await page.keyboard.press('F9'); // any other key: this is a shortcut, not a peek
     assert.equal(await overlayText(page), '');
     await page.keyboard.up('Alt');
+
+    await page.keyboard.down('Alt');
+    await eventually(async () => (await overlayText(page)) !== '');
+    await page.keyboard.up('Alt');
+    assert.equal(await overlayText(page), '', 'letting go hides them');
+
+    // Scrolling while holding Alt: each badge moves with its value.
+    await page.evaluate(() => document.body.append(Object.assign(document.createElement('div'), { style: 'height: 3000px' })));
+    await page.keyboard.down('Alt');
+    await eventually(async () => (await overlayText(page)) !== '');
+    const before = await badgeTop(page);
+    await page.evaluate(() => scrollTo(0, 30));
+    await pause(200);
+    assert.equal(await badgeTop(page), before - 30);
+    await page.keyboard.up('Alt');
+    await page.evaluate(() => scrollTo(0, 0));
 
     await page.evaluate(() => {
       const field = document.createElement('input');
@@ -223,7 +241,56 @@ test('Chrome in German: the welcome page opens after installing, and every page 
     const page = await browser.newPage();
     await page.goto(fixture('05-german.html'));
     await eventually(async () => (await countMarks(page)) === 3);
+    const popupText = await chromeWithPopup(browser, page, (popup) => popup.$eval('body', (body) => body.innerText));
+    assert.match(popupText, /Aktiv auf localhost/);
+    assert.match(popupText, /3 Werte gefunden/);
     assert.match(await tooltipOf(page, '[data-moe]'), /±\d,\d+\s%/, 'numbers as the page writes them');
+  } finally {
+    await stop();
+  }
+});
+
+test('Chrome: pages that change without loading keep the right marks', async () => {
+  const { browser, fixture, stop } = await start();
+  try {
+    const page = await browser.newPage();
+    await page.goto(fixture('11-wpa.html'));
+    await pause(500);
+    await chromeWithPopup(browser, page, async (popup) => {
+      await popup.waitForSelector('#teach:not([hidden])');
+      await Promise.all([new Promise((resolve) => popup.once('close', resolve)), popup.click('#teach')]);
+    });
+    await page.click('#wpa tbody tr:nth-child(2) td:nth-child(2)');
+    await page.click('#wpa tbody tr:nth-child(2) td:nth-child(3)');
+    await eventually(async () => /Found 4 pairs/.test(await overlayText(page)));
+    await page.keyboard.press('Enter');
+    await eventually(async () => (await countMarks(page)) === 4);
+
+    /** Changes the address and a bit of the page, as a site's own navigation does. @param {string} address */
+    const navigate = (address) =>
+      page.evaluate((address) => {
+        history.pushState(null, '', address);
+        document.body.append(document.createElement('p'));
+      }, address);
+    await navigate('/somewhere/else');
+    await eventually(async () => (await countMarks(page)) === 0);
+    await navigate('/tests/fixtures/11-wpa.html');
+    await eventually(async () => (await countMarks(page)) === 4);
+
+    // The site removes our layer: the next tooltip gets a new one.
+    assert.notEqual(await tooltipOf(page, '#wpa [data-moe]'), '');
+    await page.evaluate(() => document.querySelector('margin-of-error-overlay')?.remove());
+    await page.mouse.move(2, 2);
+    await pause(300);
+    assert.notEqual(await tooltipOf(page, '#wpa [data-moe]'), '');
+
+    // The site replaces its whole <body>, as Turbo does.
+    await page.evaluate(async (address) => {
+      const next = new DOMParser().parseFromString(await (await fetch(address)).text(), 'text/html');
+      history.pushState(null, '', address);
+      document.documentElement.replaceChild(document.adoptNode(next.body), document.body);
+    }, fixture('01-plain-table.html'));
+    await eventually(async () => (await countMarks(page)) === 5);
   } finally {
     await stop();
   }

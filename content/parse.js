@@ -55,6 +55,8 @@
   // Sites put these inside numbers ("1 234") and before "%" ("51,2 %"). A plain
   // space is accepted only before "%": inside a number it could glue two separate numbers together.
   const GROUP_SPACES = '\\u00A0\\u2009\\u202F';
+  // Swiss pages write 1'234 or 1’234.
+  const GROUP_MARKS = `'\\u2019${GROUP_SPACES}`;
   const SIGNS = '+\\-\\u2212';
 
   const NUMBER_PATTERN = new RegExp(
@@ -63,7 +65,7 @@
       `(?<sign>[${SIGNS}])?` +
       // Digits in groups of three ("1,234", "12.345.678", "1 234,5"), plain digits ("51,2"),
       // or a rate without its zero, the way US sports tables write it (".583").
-      `(?<digits>\\d{1,3}(?:[.,${GROUP_SPACES}]\\d{3})+(?!\\d)(?:[.,]\\d+)?|\\d+(?:[.,]\\d+)?|[.,]\\d{3}(?!\\d))` +
+      `(?<digits>\\d{1,3}(?:[.,${GROUP_MARKS}]\\d{3})+(?!\\d)(?:[.,]\\d+)?|\\d+(?:[.,]\\d+)?|[.,]\\d{3}(?!\\d))` +
       '(?:' +
       `(?<percent>[ ${GROUP_SPACES}]?%)` +
       `|(?<scale>[ ${GROUP_SPACES}]?(?:Tsd|Mio)\\.?|[kKmM])(?![\\p{L}\\p{N}])` +
@@ -112,8 +114,8 @@
    */
   function readDigits(digits, context, decimalSeparator) {
     if (/^[.,]/.test(digits)) return { value: Number(`0.${digits.slice(1)}`), decimals: digits.length - 1 };
-    const hasSpaceGroups = /[\u00A0\u2009\u202F]/.test(digits);
-    const compact = digits.replace(/[\u00A0\u2009\u202F]/g, '');
+    const hasSpaceGroups = /['\u2019\u00A0\u2009\u202F]/.test(digits);
+    const compact = digits.replace(/['\u2019\u00A0\u2009\u202F]/g, '');
     const separators = [...compact.matchAll(/[.,]/g)].map((m) => ({ char: m[0], index: m.index ?? 0 }));
 
     let decimalIndex = -1;
@@ -270,6 +272,32 @@
     return null;
   }
 
+  /** "3 days ago" or "14 h" counts time, not games. */
+  const TIME_AFTER = /^\s*(?:ago|years?|months?|weeks?|days?|hours?|hrs?|h|minutes?|mins?|seconds?|secs?|jahren?|monaten?|wochen?|tagen?|stunden?|std|minuten?|sekunden?)(?!\p{L})/iu;
+
+  /**
+   * @param {string} text
+   * @param {NumberToken} token
+   * @returns {boolean}  True if a unit of time follows the number.
+   */
+  function countsTime(text, token) {
+    return TIME_AFTER.test(text.slice(token.end));
+  }
+
+  /**
+   * The count in a text that holds one number and nothing else that could be
+   * meant: "1,234" or "1,234 games". "7-3", "1 234", "12 / 40" and "3 days ago"
+   * give null, because guessing which number is the count would be worse than none.
+   * @param {string} text
+   * @param {ParseOptions} [options]
+   * @returns {NumberToken | null}
+   */
+  function parseOnlyCount(text, options = {}) {
+    const count = parseCount(text, options);
+    if (!count || countsTime(text, count)) return null;
+    return /\d/.test(text.slice(0, count.start) + text.slice(count.end)) ? null : count;
+  }
+
   /**
    * The first value a taught rule can use: a percentage, a signed value or a
    * plain number. Only taught rules call this, because the user has told us what
@@ -328,7 +356,7 @@
     return wins !== null && losses !== null && ties !== null ? { wins, losses, ties } : null;
   }
 
-  const api = { findNumbers, parsePercent, parsePlainRate, parseRecord, parseScore, parseCount, parseMetricValue, decimalSeparatorFor };
+  const api = { findNumbers, parsePercent, parsePlainRate, parseRecord, parseScore, parseCount, parseOnlyCount, countsTime, parseMetricValue, decimalSeparatorFor };
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;

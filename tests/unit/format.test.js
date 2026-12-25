@@ -28,6 +28,7 @@ test('references drop decimals when they are whole numbers', () => {
   assert.equal(format.formatReference(50, notation({})), '50%');
   assert.equal(format.formatReference(0, notation({ percent: false, signed: true })), '0');
   assert.equal(format.formatReference(52.5, notation({})), '52.5%');
+  assert.equal(format.formatReference(52.5, notation({ decimals: 0 })), '52.5%', 'never rounded to 53%');
   assert.equal(format.formatReference(50, notation({ lang: 'de' })), `50${NBSP}%`);
 });
 

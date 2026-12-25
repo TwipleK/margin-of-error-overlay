@@ -48,13 +48,14 @@ test('generated class names are unstable', () => {
 });
 
 test('change detection for teach mode defaults', () => {
-  for (const label of ['WPA', 'wpa', 'WR Delta', 'Δ Win Rate', 'Win probability added']) assert.ok(keywords.looksLikeChange(label), label);
+  for (const label of ['WPA', 'wpa', 'WR Delta', 'Δ Win Rate', 'Win probability added', 'Win Rate Added', 'Impact on win rate']) assert.ok(keywords.looksLikeChange(label), label);
   for (const label of ['Win Rate', 'Pick Rate', '']) assert.ok(!keywords.looksLikeChange(label), label);
 });
 
 test('win rate detection for teach mode defaults', () => {
   assert.equal(keywords.looksLikeWinRate('Win Rate'), true);
   assert.equal(keywords.looksLikeWinRate('WPA'), false);
+  assert.equal(keywords.looksLikeWinRate('Win Rate Added'), false);
   assert.equal(keywords.looksLikeWinRate('First Blood %'), false);
 });
 

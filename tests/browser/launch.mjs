@@ -255,17 +255,18 @@ export async function hoverValue(page, selector, index = 0) {
   return point;
 }
 
+/** @typedef {import('puppeteer').Protocol.DOM.Node} DomNode */
+
 /**
- * The text the overlay shows right now (tooltip, peek badges, teach banner), in
- * Chrome. Its Shadow DOM is closed, so only the DevTools protocol can read it.
+ * The overlay's element with everything inside, in Chrome. Its Shadow DOM is
+ * closed, so only the DevTools protocol can read it.
  * @param {import('puppeteer').Page} page
- * @returns {Promise<string>}  '' while nothing is showing.
+ * @returns {Promise<DomNode | undefined>}
  */
-export async function overlayText(page) {
+async function overlayNode(page) {
   const session = await page.createCDPSession();
   try {
     const { root } = await session.send('DOM.getDocument', { depth: -1, pierce: true });
-    /** @typedef {import('puppeteer').Protocol.DOM.Node} DomNode */
     /** @type {(node: DomNode) => DomNode | undefined} */
     const findHost = (node) => {
       if (node.localName === 'margin-of-error-overlay') return node;
@@ -275,20 +276,49 @@ export async function overlayText(page) {
       }
       return undefined;
     };
-    /** @type {(node: DomNode) => string[]} */
-    const texts = (node) => {
-      if (node.localName === 'style' || node.attributes?.includes('hidden')) return [];
-      // A hidden tooltip keeps its text and is only transparent.
-      const classes = (node.attributes?.[node.attributes.indexOf('class') + 1] ?? '').split(' ');
-      if (classes.includes('tip') && !classes.includes('visible')) return [];
-      if (node.nodeType === 3) return [node.nodeValue.trim()];
-      return [...(node.children ?? []), ...(node.shadowRoots ?? [])].flatMap(texts);
-    };
-    const host = findHost(root);
-    return host ? texts(host).filter(Boolean).join(' ') : '';
+    return findHost(root);
   } finally {
     await session.detach();
   }
+}
+
+/** @param {DomNode} node @param {string} name */
+function attributeOf(node, name) {
+  const attributes = node.attributes ?? [];
+  for (let i = 0; i < attributes.length; i += 2) if (attributes[i] === name) return attributes[i + 1];
+  return undefined;
+}
+
+/**
+ * The text the overlay shows right now: tooltip, peek badges or teach banner.
+ * @param {import('puppeteer').Page} page
+ * @returns {Promise<string>}  '' while nothing is showing.
+ */
+export async function overlayText(page) {
+  /** @type {(node: DomNode) => string[]} */
+  const texts = (node) => {
+    if (node.localName === 'style' || attributeOf(node, 'hidden') !== undefined) return [];
+    // A hidden tooltip keeps its text and is only transparent.
+    const classes = attributeOf(node, 'class')?.split(' ') ?? [];
+    if (classes.includes('tip') && !classes.includes('visible')) return [];
+    if (node.nodeType === 3) return [node.nodeValue.trim()];
+    return [...(node.children ?? []), ...(node.shadowRoots ?? [])].flatMap(texts);
+  };
+  const host = await overlayNode(page);
+  return host ? texts(host).filter(Boolean).join(' ') : '';
+}
+
+/**
+ * How far from the top of the window peek mode draws its first badge.
+ * @param {import('puppeteer').Page} page
+ * @returns {Promise<number>}  NaN if there is none.
+ */
+export async function badgeTop(page) {
+  /** @type {(node: DomNode) => DomNode[]} */
+  const all = (node) => [node, ...[...(node.children ?? []), ...(node.shadowRoots ?? [])].flatMap(all)];
+  const host = await overlayNode(page);
+  const badge = host && all(host).find((node) => attributeOf(node, 'class')?.split(' ').includes('badge'));
+  return Number(badge && attributeOf(badge, 'style')?.match(/translate\([^,]+, (-?[\d.]+)px\)/)?.[1]);
 }
 
 // ------------------------------------------------------------------ the toolbar popup

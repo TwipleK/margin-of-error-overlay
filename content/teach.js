@@ -261,21 +261,10 @@
     const { text } = MarginOverlay;
     const clean = (/** @type {string} */ s) => s.replace(/\s+/g, ' ').trim().slice(0, 40);
 
-    const cell = value.closest('td, th');
-    const table = cell?.closest('table');
-    if (cell && table) {
-      const headerRow = table.tHead?.rows[0] ?? table.rows[0];
-      const header = headerRow?.cells[/** @type {HTMLTableCellElement} */ (cell).cellIndex];
-      if (header && header !== cell) return clean(text.textOf(header));
-    }
-
-    const gridCell = value.closest('[role="gridcell"], [role="cell"]');
-    const gridRow = gridCell?.closest('[role="row"]');
-    const grid = gridRow?.closest('[role="grid"], [role="table"], [role="treegrid"]');
-    if (gridCell && gridRow && grid) {
-      const index = [...gridRow.querySelectorAll('[role="gridcell"], [role="cell"]')].indexOf(gridCell);
-      const header = grid.querySelectorAll('[role="columnheader"]')[index];
-      if (header) return clean(text.textOf(header));
+    const column = MarginOverlay.tables.columnLabelOf(value);
+    if (column) {
+      // "Win %" with the title "Win Probability Added": the title says what it really is.
+      return clean(MarginOverlay.keywords.classifyHeader(column.text, column.hint).excluded && column.hint ? column.hint : column.text || column.hint);
     }
 
     // Pseudo-table: the first similar row without digits is the header.

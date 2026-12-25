@@ -387,7 +387,10 @@ Pages from lolalytics, op.gg, coachless.gg, aoestats, limitlesstcg, 17lands, Met
 - **Headers in other places:** a header may stand outside the rows' container, beside them (a strip of cards with the labels on the left), or have fewer cells than the rows. Then columns are matched from the right, and only if each cell holds a single number.
 - **Wins and losses** ("229W · 141L", W and L columns, "6890 - 5977 - 309") give the number of games if they work out to the shown percentage. They win over a vague "Count" header, which may count decks or players.
 - **"≥ 100 picks" is a filter, not a count.** "Average win rate" has no count of its own on the page. Neither is used.
-- **Nothing is compared with 50% unless the page calls it a win rate.** WPA, win probability, win probability added, win shares and first-blood rates are never marked automatically. A percentage column without any header is called "Rate" and has no comparison. "WR Delta" is a change, compared with 0.
+- **Nothing is compared with 50% unless the page calls it a win rate.** WPA, win probability, win shares and first-blood rates are never marked automatically, and neither are effects and forecasts such as "Win Rate Added", "Win Rate vs Avg" or "Expected Win %". A header's tooltip counts too: "Win %" with the title "Win Probability Added" is a WPA. A percentage column without any header is called "Rate" and has no comparison. "WR Delta" is a change, compared with 0.
+- **Several win-rate columns** each get their own games: those under the same group header, or on the side where the first win rate has them.
+- **Rather nothing than a wrong number.** Not marked: two percentages in one cell ("12.1% / 51.8%"), counts written with a plain space ("1 234", which could be two numbers), and blocks with two win rates and two game counts. "Last played", "Hours played", "Last 10 games" and "20 games lost" are never the number of games.
+- **Pages that change without loading:** the rules of the current address are used after every change, and a replaced `<body>` is scanned again.
 - **Left to Teach a value on purpose:** pages that never name the value, such as lolalytics' counters ("46.15% VS … 130 Games"), its core-build icons and coachless' WPA tables.
 
 ### Settings

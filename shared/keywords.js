@@ -16,7 +16,7 @@
  * @typedef {object} LabelClass
  * @property {number} winRate  0 if the label doesn't name a win rate, else the keyword strength.
  * @property {number} sample  Same for sample sizes.
- * @property {boolean} excluded  Names a pick rate, ban rate, KDA, … (matters only for percentage columns).
+ * @property {boolean} excluded  Names a pick rate, KDA, … or a model's estimate ("WPA", "Expected Win %", "Win Rate Added"). Never a win rate.
  * @property {boolean} change  Names a change of a win rate ("WR Delta", "Δ Win Rate"), not the win rate itself.
  * @property {boolean} wins  Names a column of won games ("W", "Wins").
  * @property {boolean} losses  Names a column of lost games ("L", "Losses").
@@ -46,8 +46,24 @@
   const EXCLUDE_WORDS = [
     'pick rate', 'pickrate', 'pick %', 'pick%', 'ban', 'ban rate', 'banrate', 'play rate', 'popularity', 'presence',
     'kda', 'cs', 'gold', 'dmg', 'tier', 'rank', 'rang',
-    // Estimates of a model, not "won x out of n games". They must never be compared with 50%.
-    'wpa', 'win probability', 'win prob', 'win chance', 'win shares', 'probability added', 'gewinnwahrscheinlichkeit', 'siegwahrscheinlichkeit',
+  ];
+
+  /** Estimates of a model, not "won x out of n games". They must never be compared with 50%. */
+  const MODEL_STAT_WORDS = [
+    'wpa', 'cwpa', 'win probability', 'win prob', 'win chance', 'win shares', 'win odds', 'probability added', 'gewinnwahrscheinlichkeit', 'siegwahrscheinlichkeit',
+  ];
+
+  /** Right next to a win-rate word, these make it an effect around 0: "Win Rate Added", "Impact on win rate". */
+  const EFFECT_WORDS = [
+    'added', 'impact', 'impact on', 'effect', 'effect on', 'contribution', 'influence', 'lift', 'gain', 'boost',
+    'vs avg', 'vs average', 'vs mean', 'vs expected', 'over average', 'over expected', 'above avg', 'above average', 'above expected', 'above replacement',
+    'einfluss', 'beitrag', 'effekt', 'über durchschnitt', 'über erwartung',
+  ];
+
+  /** Right next to a win-rate word, these make it a forecast: "Expected Win %", "Win Expectancy". */
+  const FORECAST_WORDS = [
+    'expected', 'expectancy', 'expectation', 'exp', 'predicted', 'prediction', 'projected', 'projection', 'forecast', 'estimated',
+    'erwartete', 'erwarteter', 'prognostizierte', 'geschätzte', 'prognose',
   ];
 
   /** Next to a win-rate word, these make it a change of the win rate. "δ" is a lower-cased "Δ". */
@@ -55,8 +71,12 @@
 
   const WIN_COUNT_WORDS = ['w', 'wins', 'won', 'games won', 'siege', 'gewonnen'];
   const LOSS_COUNT_WORDS = ['l', 'losses', 'lost', 'games lost', 'niederlagen', 'verloren'];
-  /** "Games won" and "Games behind" name games, but not how many were played. */
-  const NOT_ALL_GAMES_WORDS = ['won', 'lost', 'behind', 'gewonnen', 'gewonnene', 'verloren', 'verlorene'];
+  /** With these, a label is not the number of games behind a win rate: "Games won", "Last played", "Hours played", "Ban count". */
+  const NOT_ALL_GAMES_WORDS = [
+    'won', 'lost', 'behind', 'left', 'remaining', 'last', 'recent', 'next', 'ago', 'since', 'per', 'avg', 'average', 'streak', 'best of',
+    'hours', 'hour', 'hrs', 'minutes', 'mins', 'time', 'days', 'date', 'ban', 'bans', 'banned',
+    'gewonnen', 'gewonnene', 'verloren', 'verlorene', 'zuletzt', 'letzte', 'letzten', 'letztes', 'nächste', 'pro', 'durchschnitt', 'stunden', 'minuten', 'zeit', 'spielzeit', 'tage', 'datum',
+  ];
 
   /** Percentages near these words are discounts, hardware or weather, never stats. */
   const NOISE_WORDS = [
@@ -110,16 +130,36 @@
   }
 
   /**
+   * @param {string} label  From normalizeLabel.
+   * @param {string[]} words
+   * @returns {boolean}  True if one of the words stands right before or after a win-rate word.
+   */
+  function besideWinRate(label, words) {
+    return words.some((word) => containsWord(label, word) && WIN_RATE_KEYWORDS.some((win) => containsWord(label, `${win.word} ${word}`) || containsWord(label, `${word} ${win.word}`)));
+  }
+
+  /**
+   * @param {string} label  From normalizeLabel.
+   * @returns {boolean}
+   */
+  function isModelStat(label) {
+    return MODEL_STAT_WORDS.some((word) => containsWord(label, word)) || besideWinRate(label, EFFECT_WORDS) || besideWinRate(label, FORECAST_WORDS);
+  }
+
+  /**
    * What a column header or label says the values next to it are.
    * @param {string} text  Raw header text, title or aria-label.
    * @returns {LabelClass}
    */
   function classifyLabel(text) {
     const label = normalizeLabel(text);
+    const excluded = EXCLUDE_WORDS.some((word) => containsWord(label, word)) || isModelStat(label);
+    const sample = NOT_ALL_GAMES_WORDS.some((word) => containsWord(label, word)) ? 0 : bestStrength(label, SAMPLE_KEYWORDS);
     return {
       winRate: bestStrength(label, WIN_RATE_KEYWORDS),
-      sample: NOT_ALL_GAMES_WORDS.some((word) => containsWord(label, word)) ? 0 : bestStrength(label, SAMPLE_KEYWORDS),
-      excluded: EXCLUDE_WORDS.some((word) => containsWord(label, word)),
+      // "Rank #" and "CS count" count something else; "Gold · Games" (a group of columns) still counts games.
+      sample: excluded && sample < 1 ? 0 : sample,
+      excluded,
       change: CHANGE_WORDS.some((word) => containsWord(label, word)),
       wins: WIN_COUNT_WORDS.includes(label),
       losses: LOSS_COUNT_WORDS.includes(label),
@@ -136,6 +176,8 @@
    */
   function classifyHeader(text, hint) {
     const own = classifyLabel(text);
+    // "Win %" with the title "Win Probability Added": the title says what it really is.
+    if (hint && isModelStat(normalizeLabel(hint))) return { ...own, excluded: true };
     if (!hint || own.winRate > 0 || own.excluded || own.wins || own.losses || own.sample === 1) return own;
     const hinted = classifyLabel(hint);
     return own.sample > 0 && !hinted.excluded ? own : hinted;
@@ -165,7 +207,7 @@
    */
   function looksLikeChange(text) {
     const label = normalizeLabel(text);
-    return [...CHANGE_WORDS, 'wpa', 'probability added'].some((word) => containsWord(label, word));
+    return [...CHANGE_WORDS, 'wpa', 'cwpa', 'probability added'].some((word) => containsWord(label, word)) || besideWinRate(label, EFFECT_WORDS);
   }
 
   const HASHED_CLASS_PATTERNS = [
@@ -202,6 +244,9 @@
     WIN_RATE_KEYWORDS,
     SAMPLE_KEYWORDS,
     EXCLUDE_WORDS,
+    MODEL_STAT_WORDS,
+    EFFECT_WORDS,
+    FORECAST_WORDS,
     CHANGE_WORDS,
     NOISE_WORDS,
     normalizeLabel,

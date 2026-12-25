@@ -305,8 +305,9 @@
     if (!tip) {
       tip = /** @type {HTMLDivElement} */ (html('div'));
       tip.setAttribute('role', 'tooltip');
-      shadow.append(tip);
     }
+    // Also when the page threw our layer away and a new one was made.
+    if (tip.getRootNode() !== shadow) shadow.append(tip);
 
     tip.className = `tip ${style} ${detectTheme(annotation.candidate.valueElement)}`;
     tip.replaceChildren(...(style === 'detailed' ? detailedContent(annotation) : simpleContent(annotation)));

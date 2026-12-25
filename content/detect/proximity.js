@@ -30,8 +30,12 @@
   const TABLE_SELECTOR = 'table, [role="table"], [role="grid"], [role="treegrid"], [role="row"]';
   /** Sample words that are safe without a table header; "n", "#" and "count" are too short and common. */
   const SAMPLE_WORDS = ['games', 'matches', 'spiele', 'partien', 'picks', 'played', 'sample size', 'sample'];
-  /** "≥ 100 picks", "min. 50 games": a filter of the page, not the sample behind the value. */
-  const THRESHOLD_BEFORE = /(?:[≥≤<>+]|(?<!\p{L})(?:min|max|minimum|maximum|at least|over|under|mindestens|über|ab|unter))[.:]?\s*$/iu;
+  /** "≥ 100 picks", "min. 50 games", "last 20 games", "best of 3 matches": a filter or a part, not the sample behind the value. */
+  const NOT_THE_TOTAL_BEFORE = /(?:[≥≤<>+]|(?<!\p{L})(?:last|past|recent|next|first|best of|top|letzten?|letzter|nächsten?|ersten?|min|max|minimum|maximum|at least|over|under|mindestens|über|ab|unter))[.:]?\s*$/iu;
+  /** "20 games lost", "3 matches ago", "12 games per day": not how many were played in all. */
+  const NOT_THE_TOTAL_AFTER = /^\s*(?:won|lost|behind|left|remaining|ago|today|per|in a row|streak|gewonnen|verloren|übrig|heute|pro|am stück)(?!\p{L})/iu;
+  /** "Lost games: 20" */
+  const PART_BEFORE = /(?<!\p{L})(?:won|lost|last|gewonnene|verlorene|zuletzt|letzte)\s*$/iu;
   /** "Average win rate", "Avg WR", "Average Emerald+ win rate": a benchmark, not this value's own games. */
   const AVERAGE_BEFORE = /(?<!\p{L})(?:avg|average|mean|durchschnittliche|durchschnitts|ø)\.?[\s-]*(?:[^\s\d]+\s+)?$/iu;
 
@@ -44,6 +48,19 @@
    * @property {'winRate' | 'change' | 'excluded'} kind
    * @property {number} strength
    */
+
+  /**
+   * @param {string} lower  Lower-cased text.
+   * @param {{ start: number, end: number }} hit
+   * @param {string} word
+   * @returns {boolean}  True if the word stands right before or after the label.
+   */
+  function isBeside(lower, hit, word) {
+    const after = lower.slice(hit.end, hit.end + word.length + 3).replace(/^[^\p{L}\p{N}%]{1,2}/u, '');
+    if (after.startsWith(word) && !/\p{L}/u.test(after[word.length] ?? ' ')) return true;
+    const before = lower.slice(Math.max(0, hit.start - word.length - 3), hit.start).replace(/[^\p{L}\p{N}%]{1,2}$/u, '');
+    return before.endsWith(word) && !/\p{L}/u.test(before[before.length - word.length - 1] ?? ' ');
+  }
 
   /**
    * Every win-rate and excluded label in the text, by position.
@@ -69,15 +86,18 @@
       }
     };
     for (const { word, strength } of keywords.WIN_RATE_KEYWORDS) collect(word, 'winRate', strength);
-    for (const word of keywords.EXCLUDE_WORDS) collect(word, 'excluded', 1);
+    for (const word of [...keywords.EXCLUDE_WORDS, ...keywords.MODEL_STAT_WORDS]) collect(word, 'excluded', 1);
+    for (const hit of hits) {
+      // "Win rate added", "Expected win rate"
+      const isModelStat = [...keywords.EFFECT_WORDS, ...keywords.FORECAST_WORDS].some((word) => isBeside(lower, hit, word));
+      if (hit.kind === 'winRate' && isModelStat) hit.kind = 'excluded';
+    }
     /** @type {LabelHit[]} */
     const changes = [];
     for (const word of keywords.CHANGE_WORDS) {
       for (const hit of hits) {
         // "WR Delta", "Δ Win Rate", "win rate change"
-        const after = lower.slice(hit.end, hit.end + word.length + 2).trim();
-        const before = lower.slice(Math.max(0, hit.start - word.length - 2), hit.start).trim();
-        if (hit.kind === 'winRate' && (after.startsWith(word) || before.endsWith(word))) changes.push(hit);
+        if (hit.kind === 'winRate' && isBeside(lower, hit, word)) changes.push(hit);
       }
     }
     for (const hit of changes) hit.kind = 'change';
@@ -112,48 +132,92 @@
   // ---------------------------------------------------------------- counts
 
   /**
-   * A game count written next to a sample word in the text.
+   * The count written right before the sample word at `at`: "1,234 games", "(1.5K picks)".
+   * @param {string} text
+   * @param {number} at
+   * @param {string} lang
+   * @returns {{ count: NumberToken, start: number } | null}
+   */
+  function countBefore(text, at, lang) {
+    const { parse } = MarginOverlay;
+    const from = Math.max(0, at - 24);
+    const before = text.slice(from, at);
+    // The last number, because the ones before it belong to something else: "Rank 3 1.2K games".
+    const token = parse.findNumbers(before, { lang }).at(-1);
+    const count = token && parse.parseCount(token.raw, { lang });
+    if (!token || !count || token.signed || count.value < 1 || !/^[\s\u00A0]*$/.test(before.slice(token.end)) || before.length - token.end > COUNT_GAP) return null;
+    // "18 320 games" is either 18,320 games or "Level 18" and 320 games.
+    if (count.raw.length === 3 && /(?<![\d.,])\d{1,3} $/.test(before.slice(0, token.start))) return null;
+    if (NOT_THE_TOTAL_BEFORE.test(text.slice(0, from + token.start))) return null;
+    return { count, start: from + token.start };
+  }
+
+  /**
+   * The count written right after the sample word that ends at `end`: "Games: 1,234", "Games 1.2K".
+   * @param {string} text
+   * @param {number} end
+   * @param {string} lang
+   * @returns {{ count: NumberToken, end: number, separated: boolean } | null}
+   */
+  function countAfter(text, end, lang) {
+    const { parse } = MarginOverlay;
+    const after = text.slice(end, end + 24);
+    const lead = after.match(/^[\s:=\u00A0]*/)?.[0] ?? '';
+    if (lead.length > COUNT_GAP) return null;
+    const rest = after.slice(lead.length);
+    const count = parse.parseCount(rest, { lang });
+    if (!count || count.start !== 0 || count.value < 1 || rest[count.end] === '+' || parse.countsTime(rest, count)) return null;
+    return { count, end: end + lead.length + count.end, separated: /[:=]/.test(lead) };
+  }
+
+  /**
+   * Every game count written next to a sample word in the text.
    * @param {string} text
    * @param {string} lang
-   * @returns {NumberToken | null}
+   * @returns {Generator<NumberToken, void>}
    */
-  function findSampleCount(text, lang) {
+  function* sampleCounts(text, lang) {
     const { parse } = MarginOverlay;
     const lower = text.toLowerCase();
 
     for (const word of SAMPLE_WORDS) {
       for (let at = lower.indexOf(word); at !== -1; at = lower.indexOf(word, at + 1)) {
-        if (/[\p{L}]/u.test(lower[at - 1] ?? ' ') || /[\p{L}]/u.test(lower[at + word.length] ?? ' ')) continue;
+        const end = at + word.length;
+        if (/[\p{L}]/u.test(lower[at - 1] ?? ' ') || /[\p{L}]/u.test(lower[end] ?? ' ')) continue;
+        if (NOT_THE_TOTAL_AFTER.test(text.slice(end)) || PART_BEFORE.test(text.slice(0, at))) continue;
 
-        // "Games: 1,234" / "Games 1.2K"
-        const after = text.slice(at + word.length, at + word.length + 24);
-        const lead = after.match(/^[\s:= ]*/)?.[0].length ?? 0;
-        if (lead <= COUNT_GAP) {
-          const count = parse.parseCount(after.slice(lead), { lang });
-          if (count && count.start === 0 && count.value >= 1 && after[lead + count.end] !== '+') return count;
-        }
-
-        // "1,234 games" / "(1.5K picks)"
-        const before = text.slice(Math.max(0, at - 24), at);
-        const trail = before.match(/[\s ]*$/)?.[0].length ?? 0;
-        if (trail <= COUNT_GAP) {
-          const head = before.slice(0, before.length - trail);
-          const match = head.match(/[\d][\d.,\s   ]*(?:[kKmM]|Tsd\.?|Mio\.?)?$/);
-          if (match && !THRESHOLD_BEFORE.test(text.slice(0, at - trail - match[0].length))) {
-            const count = parse.parseCount(match[0].trim(), { lang });
-            if (count && count.value >= 1) return count;
-          }
-        }
+        const before = countBefore(text, at, lang);
+        const after = countAfter(text, end, lang);
+        const only = after?.separated ? after : before && after ? null : before ?? after;
+        if (only) yield only.count;
+        if (only || !before || !after) continue;
+        // "52.1% 320 games 14 kills" or "Rank 4 Games 320": the number that stands
+        // free on its other side belongs to the word. If neither tells, the word's
+        // capital does: a label is written "Games", a unit "games".
+        const beforeIsFree = !/\p{L}\s*$/u.test(text.slice(0, before.start));
+        const afterIsFree = !/^\s*\p{L}/u.test(text.slice(after.end));
+        if (beforeIsFree !== afterIsFree) yield beforeIsFree ? before.count : after.count;
+        else if (text[at] === lower[at]) yield before.count;
+        // Two readings that are equally good: better none than a wrong one.
       }
     }
 
     // "n = 1,234"
-    const nEquals = text.match(/(?:^|[^\p{L}])n\s*=\s*([\d][\d.,\s ]*[kKmM]?)/u);
+    const nEquals = text.match(/(?:^|[^\p{L}])n\s*=\s*([\d][\d.,'’\s ]*[kKmM]?)/u);
     if (nEquals) {
       const count = parse.parseCount(nEquals[1].trim(), { lang });
-      if (count && count.value >= 1) return count;
+      if (count && count.value >= 1) yield count;
     }
-    return null;
+  }
+
+  /**
+   * The first game count in the text.
+   * @param {string} text
+   * @param {string} lang
+   * @returns {NumberToken | null}
+   */
+  function findSampleCount(text, lang) {
+    return sampleCounts(text, lang).next().value ?? null;
   }
 
   /**
@@ -377,6 +441,9 @@
       if (!ownLabel && between) return null;
 
       if (!count) continue;
+      // Two win rates and two different counts: nothing says which belong together.
+      const winRates = percents.filter((p) => nearestLabel(facts.labels, p.start, p.end)?.kind === 'winRate');
+      if (winRates.length > 1 && new Set([...sampleCounts(facts.text, lang)].map((c) => c.value)).size > 1) return null;
       if (!isCountOfValue(container, position.startNode, facts, lang)) return null;
       return {
         container,

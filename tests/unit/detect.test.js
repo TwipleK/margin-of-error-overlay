@@ -387,3 +387,94 @@ test('teach mode only suggests 50% for win rates, never for WPA or an unlabelled
   assert.deepEqual(guess(['52.1%', '48.4%'], ''), { valueType: 'rate', reference: '50', scale: 'percent' });
   assert.deepEqual(guess(['0.523', '0.481'], 'Win Rate'), { valueType: 'rate', reference: '50', scale: 'fraction' });
 });
+
+/**
+ * What is found in a small piece of HTML, as "value/games", and nothing compared with 50% by mistake.
+ * @param {string} body
+ * @returns {string[]}
+ */
+function pairsIn(body) {
+  const dom = new JSDOM(`<!doctype html><html lang="en"><body>${body}</body></html>`, { runScripts: 'outside-only', url: 'http://localhost/' });
+  for (const source of sources) dom.window.eval(source);
+  const api = /** @type {MarginOverlayNamespace} */ (/** @type {any} */ (dom.window).MarginOverlay);
+  return plain(api.detect.detectCandidates(dom.window.document.body, { settings: DEFAULT_SETTINGS, rules: [] }).map((c) => `${c.token.raw}/${c.n}`));
+}
+
+/**
+ * @param {string[] | string} header  Column names, or the rows of a <thead>.
+ * @param {string[][]} rows
+ */
+function tableOf(header, rows) {
+  const head = typeof header === 'string' ? header : `<tr>${header.map((name) => (name.startsWith('<th') ? name : `<th>${name}</th>`)).join('')}</tr>`;
+  return `<table><thead>${head}</thead><tbody>${rows.map((row) => `<tr>${row.map((cell) => `<td>${cell}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+}
+
+test('several win-rate columns each get their own games', () => {
+  const rows = [['Ahri', '51.8%', '1,024', '55.0%', '80'], ['Zed', '49.1%', '2,310', '47.2%', '95'], ['Lux', '50.6%', '3,900', '52.2%', '60']];
+  const expected = ['51.8%/1024', '49.1%/2310', '50.6%/3900', '55.0%/80', '47.2%/95', '52.2%/60'].sort();
+  assert.deepEqual(pairsIn(tableOf(['Champion', 'Win Rate', 'Games', 'Win Rate', 'Games'], rows)).sort(), expected);
+  const grouped = '<tr><th rowspan="2">Champion</th><th colspan="2">Blue</th><th colspan="2">Red</th></tr><tr><th>WR</th><th>Games</th><th>WR</th><th>Games</th></tr>';
+  assert.deepEqual(pairsIn(tableOf(grouped, rows)).sort(), expected);
+  const gamesFirst = rows.map(([name, a, b, c, d]) => [name, b, a, d, c]);
+  assert.deepEqual(pairsIn(tableOf(['Champion', 'Games', 'Win Rate', 'Games', 'Win Rate'], gamesFirst)).sort(), expected);
+});
+
+test('columns that count something else are never the games', () => {
+  const rows = (/** @type {string[]} */ last) => last.map((cell, i) => [`C${i}`, ['412', '231', '90'][i], ['51.8%', '49.8%', '55.8%'][i], cell]);
+  const expected = ['51.8%/412', '49.8%/231', '55.8%/90'];
+  assert.deepEqual(pairsIn(tableOf(['Champion', 'Games', 'Win rate', 'Last played'], rows(['3 days ago', '5 days ago', '12 days ago']))), expected);
+  assert.deepEqual(pairsIn(tableOf(['Champion', 'Games', 'Win rate', 'Hours played'], rows(['30', '5', '12']))), expected);
+  assert.deepEqual(pairsIn(tableOf(['Champion', 'Rank', 'Win rate', 'Ban count'], rows(['300', '513', '1200']))), []);
+  assert.deepEqual(
+    pairsIn(tableOf(['Team', 'W', 'L', 'Win%', 'Last 10 games'], [['A', '50', '32', '.610', '7-3'], ['B', '41', '41', '.500', '5-5'], ['C', '30', '52', '.366', '2-8']])),
+    ['.610/82', '.500/82', '.366/82']
+  );
+});
+
+test('estimates and effects are never treated as win rates', () => {
+  const headers = [
+    'WPA', 'cWPA', 'Win Rate Added', 'Win% Added', 'Win Impact', 'Impact on Win Rate', 'Win Contribution', 'Win Rate vs Avg', 'Win% above expected',
+    'Expected Win %', 'Predicted Win Rate', 'Win Expectancy', 'Win Odds', '<th title="Win Probability Added">Win %</th>', '<th aria-label="WPA">WR+</th>',
+  ];
+  for (const header of headers) {
+    assert.deepEqual(pairsIn(tableOf(['Rune', header, 'Games'], [['A', '1.8%', '300'], ['B', '48.8%', '513'], ['C', '52.3%', '1200']])), [], header);
+  }
+  for (const card of ['Expected win rate 61% · 40 games', 'Win expectancy 61% · 40 games', 'Win rate added 1.8% · 400 games']) {
+    assert.deepEqual(pairsIn(`<div>${card}</div>`), [], card);
+  }
+});
+
+test('two percentages in one cell are left alone, whichever comes first', () => {
+  assert.deepEqual(pairsIn(tableOf(['Champion', 'Pick / Win', 'Games'], [['A', '12.1% / 51.8%', '300'], ['B', '9.2% / 49.8%', '513'], ['C', '8.8% / 55.8%', '1200']])), []);
+});
+
+test('cards: the count is the one that belongs to the word', () => {
+  /** @type {[string, string[]][]} */
+  const cards = [
+    ['Win rate 52.1% <b>320 games</b> <i>14 kills</i>', ['52.1%/320']],
+    ['Win rate 53.1% · Played 3 hours ago', []],
+    ['<i>Level 18</i> <b>320 games</b> 52.1% win rate', []], // could be 18,320
+    ['Last 20 games · Win rate 61% · 412 games', ['61%/412']],
+    ['Best of 3 matches · Win rate 61%', []],
+    ['Win rate 61% · 412 matches · 20 games lost', ['61%/412']],
+    ['Win rate 61% · Games: 412', ['61%/412']],
+    ["Win rate 61% · 1'234 games", ['61%/1234']],
+    ['Win rate 61% · 1 234 games', []],
+    ['<p>Win rate as blue 52%</p><p>Win rate as red 48%</p><p>Blue games 100</p><p>Red games 300</p>', []],
+  ];
+  for (const [card, expected] of cards) assert.deepEqual(pairsIn(`<div>${card}</div>`), expected, card);
+});
+
+test('teach mode reads the header right above the column, also under a group', () => {
+  const dom = new JSDOM(
+    `<!doctype html><html lang="en"><body>${tableOf(
+      '<tr><th rowspan="2">Rune</th><th colspan="2">Impact</th><th rowspan="2">Win rate</th><th rowspan="2">Picks</th></tr><tr><th>GPA</th><th>WPA</th></tr>',
+      [['A', '1.1', '0.8', '51%', '300'], ['B', '1.2', '1.4', '52%', '400']]
+    )}</body></html>`,
+    { runScripts: 'outside-only', url: 'http://localhost/' }
+  );
+  for (const source of sources) dom.window.eval(source);
+  const api = /** @type {MarginOverlayNamespace} */ (/** @type {any} */ (dom.window).MarginOverlay);
+  const cell = /** @type {Element} */ (dom.window.document.querySelector('tbody td:nth-child(3)'));
+  assert.equal(api.teach.labelFor(cell), 'Impact WPA');
+});

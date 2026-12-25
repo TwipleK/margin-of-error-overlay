@@ -19,7 +19,8 @@
  */
 
 /**
- * @typedef {{ text: string, hint: string }} HeaderLabel  A header's own text, and its title / aria-label.
+ * @typedef {{ text: string, hint: string, group: Element | null }} HeaderLabel  A header's own text, its title / aria-label, and the
+ *   header above it that spans several columns ("Blue side"), if any.
  */
 
 /**
@@ -136,7 +137,12 @@
     for (let column = 0; column < width; column++) {
       const cells = new Set(headerRows.map((row) => row[column]).filter((cell) => cell !== null && cell !== undefined));
       const { text } = MarginOverlay;
-      labels.push({ text: [...cells].map((cell) => text.textOf(cell)).join(' '), hint: [...cells].map((cell) => text.hintOf(cell)).join(' ') });
+      const top = headerRows[0][column];
+      labels.push({
+        text: [...cells].map((cell) => text.textOf(cell)).join(' '),
+        hint: [...cells].map((cell) => text.hintOf(cell)).join(' ').trim(),
+        group: headerRows.length > 1 && top && spanOf(top, 'colspan') > 1 ? top : null,
+      });
     }
     return labels;
   }
@@ -319,7 +325,7 @@
       const labels = header && labelsOf([[...header.children]]);
       models.push({
         container,
-        labels: labels && alignRight(labels, width, { text: '', hint: '' }),
+        labels: labels && alignRight(labels, width, { text: '', hint: '', group: null }),
         loose: header !== null && (header.parentElement !== container || header.childElementCount !== width),
         rows: (header ? withOddRows(bodyRows, header) : bodyRows).map((row) => alignRight(/** @type {GridRow} */ ([...row.children]), width, null)),
       });
@@ -348,6 +354,27 @@
     return models;
   }
 
+  /**
+   * The header above a cell of a table or ARIA grid, for teach mode.
+   * @param {Element} element  The cell or something inside it.
+   * @returns {{ text: string, hint: string } | null}
+   */
+  function columnLabelOf(element) {
+    const container = element.closest(`table, ${ARIA_TABLE}`);
+    if (!container) return null;
+    const model = container.tagName === 'TABLE' ? htmlTableModel(/** @type {HTMLTableElement} */ (container)) : ariaGridModel(container);
+    for (const row of model.rows) {
+      const column = row.findIndex((cell) => cell?.contains(element));
+      if (column === -1) continue;
+      if (model.labels) return model.labels[column] ?? null;
+      // Older pages write the header with ordinary cells.
+      const first = model.rows[0][column];
+      const text = first && row !== model.rows[0] ? MarginOverlay.text.textOf(first) : '';
+      return text && !/\d/.test(text) ? { text, hint: '' } : null;
+    }
+    return null;
+  }
+
   // ---------------------------------------------------------------- recognising columns
 
   /**
@@ -357,6 +384,7 @@
    * @property {boolean} labelHasPercent  The header itself says "%", so whole numbers below it can be percentages.
    * @property {number} percentShare  Rows holding an unsigned percentage between 0 and 100.
    * @property {number} midPercentShare  Rows holding a percentage between 20 and 80 (win-rate territory).
+   * @property {number} pairShare  Rows holding two or more unsigned percentages ("12.1% / 51.8%").
    * @property {number} countShare  Rows holding a whole count ≥ 1 and no percentage.
    * @property {number} bigCountShare  Rows holding a count ≥ 10.
    * @property {number} deltaShare  Rows holding a signed percentage within ±30 ("+2.1%").
@@ -381,6 +409,7 @@
       let rowsWithCell = 0;
       let percents = 0;
       let midPercents = 0;
+      let percentPairs = 0;
       let counts = 0;
       let bigCounts = 0;
       let deltas = 0;
@@ -394,6 +423,7 @@
         const percent = parse.parsePercent(cellText);
         if (percent && percent.kind === 'percent' && percent.value <= 100) {
           percents++;
+          if (cellText.indexOf('%') !== cellText.lastIndexOf('%') && parse.findNumbers(cellText, { lang }).filter((t) => t.kind === 'percent').length > 1) percentPairs++;
           if (percent.value >= 20 && percent.value <= 80) midPercents++;
           continue;
         }
@@ -406,7 +436,7 @@
           bare++;
           bareMax = Math.max(bareMax, Math.abs(plain.value));
         }
-        const count = parse.parseCount(cellText, { lang });
+        const count = parse.parseOnlyCount(cellText, { lang });
         if (count && count.value >= 1) {
           counts++;
           if (count.value >= 10) bigCounts++;
@@ -419,6 +449,7 @@
         labelHasPercent: /%/.test(header?.text ?? ''),
         percentShare: share(percents),
         midPercentShare: share(midPercents),
+        pairShare: share(percentPairs),
         countShare: share(counts),
         bigCountShare: share(bigCounts),
         deltaShare: share(deltas),
@@ -492,22 +523,31 @@
   }
 
   /**
-   * @param {ColumnFacts[]} candidates
+   * Which of these columns belongs to the value. With one win rate, the nearest.
+   * With several ("Win Rate | Games | Win Rate | Games"), each has its own games:
+   * under the same group header, or on the side where the first win rate has them.
    * @param {number} valueColumn
-   * @param {(facts: ColumnFacts) => number} strengthOf
-   * @returns {ColumnFacts | null}  The strongest sample column, the nearest one on ties.
+   * @param {number[]} columns  Columns that could hold the games.
+   * @param {number[]} winRates  All win-rate columns of the table.
+   * @param {HeaderLabel[] | null} labels
+   * @returns {number | null}
    */
-  function bestSampleColumn(candidates, valueColumn, strengthOf) {
+  function partnerColumn(valueColumn, columns, winRates, labels) {
+    let choices = columns.filter((column) => column !== valueColumn);
+    if (choices.length > 1 && winRates.length > 1) {
+      const groupOf = (/** @type {number} */ column) => labels?.[column]?.group ?? null;
+      const own = groupOf(valueColumn);
+      const sameGroup = choices.filter((column) => groupOf(column) === own);
+      // The games of another group ("Red side") aren't this value's games.
+      choices = sameGroup.length > 0 ? sameGroup : choices.filter((column) => groupOf(column) === null);
+      const valuesFirst = Math.min(...winRates) < Math.min(...columns);
+      const onThatSide = choices.filter((column) => (valuesFirst ? column > valueColumn : column < valueColumn));
+      if (onThatSide.length > 0) choices = onThatSide;
+    }
+    /** @type {number | null} */
     let best = null;
-    for (const facts of candidates) {
-      if (facts.index === valueColumn) continue;
-      if (
-        !best ||
-        strengthOf(facts) > strengthOf(best) ||
-        (strengthOf(facts) === strengthOf(best) && Math.abs(facts.index - valueColumn) < Math.abs(best.index - valueColumn))
-      ) {
-        best = facts;
-      }
+    for (const column of choices) {
+      if (best === null || Math.abs(column - valueColumn) < Math.abs(best - valueColumn)) best = column;
     }
     return best;
   }
@@ -524,20 +564,14 @@
   }
 
   /**
-   * The nearest column whose cells say "2,038 games" themselves.
+   * The columns whose cells say "2,038 games" themselves.
    * @param {TableModel} model
    * @param {ColumnFacts[]} facts
-   * @param {number} valueColumn
    * @param {string} lang
-   * @returns {SampleSource | null}
+   * @returns {number[]}
    */
-  function phraseSource(model, facts, valueColumn, lang) {
-    const byDistance = facts.map((f) => f.index).sort((a, b) => Math.abs(a - valueColumn) - Math.abs(b - valueColumn));
-    for (const index of byDistance) {
-      const source = /** @type {const} */ ({ kind: 'phrase', index });
-      if (shareWithSample(model, source, lang) >= MIN_PARSED_SHARE) return source;
-    }
-    return null;
+  function phraseColumns(model, facts, lang) {
+    return facts.map((f) => f.index).filter((index) => shareWithSample(model, { kind: 'phrase', index }, lang) >= MIN_PARSED_SHARE);
   }
 
   /**
@@ -586,17 +620,28 @@
     const sampleColumns = facts.filter(
       (f) => f.label && f.label.sample > 0 && f.countShare >= MIN_PARSED_SHARE && (f.label.sample === 1 || !isRankColumn(model, f.index, lang))
     );
+    const strongest = Math.max(0, ...sampleColumns.map((f) => f.label?.sample ?? 0));
+    const gameColumns = sampleColumns.filter((f) => f.label?.sample === strongest);
+    const winRates = facts
+      .filter((f) => f.label && f.label.winRate > 0 && !f.label.change && f.deltaShare === 0 && !headerForbidsWinRate(f) && styleOf(f))
+      .map((f) => f.index);
+    /** Found when first needed: reading phrases in every cell takes time. @type {number[] | null} */
+    let phrases = null;
+
     /** @type {ColumnPair[]} */
     const pairs = [];
     for (const value of facts) {
       const style = styleOf(value);
       if (!style || headerForbidsWinRate(value)) continue;
+      // "Pick / Win" over "12.1% / 51.8%": nothing says which one is the win rate.
+      if (value.pairShare >= 0.5) continue;
       const strength = value.label?.winRate ?? 0;
       const meaning = value.label?.change ? 'change' : 'winRate';
       const styleScore = style === 'percent' ? 1 : 0.95;
 
       if (strength > 0) {
-        const column = bestSampleColumn(sampleColumns, value.index, (f) => f.label?.sample ?? 0);
+        const partner = partnerColumn(value.index, gameColumns.map((f) => f.index), winRates, model.labels);
+        const column = gameColumns.find((f) => f.index === partner);
         // "Count" may count something else (decks, players); wins and losses that match are better proof.
         const verified = column?.label && column.label.sample < 1 && meaning === 'winRate' ? verifiedSource(model, facts, value.index, style, lang) : null;
         if (column?.label && !verified) {
@@ -611,9 +656,12 @@
           });
           continue;
         }
-        const phrase = verified ? null : phraseSource(model, facts, value.index, lang);
-        if (phrase) {
-          pairs.push({ valueColumn: value.index, style, meaning, sample: phrase, confidence: (0.7 + 0.25 * strength) * styleScore });
+        if (!verified) phrases ??= phraseColumns(model, facts, lang);
+        const phrase = verified ? null : partnerColumn(value.index, phrases ?? [], winRates, model.labels);
+        // The value's own cell can hold both: "52.1% (1,024 games)".
+        const phraseColumn = phrases?.includes(value.index) ? value.index : phrase;
+        if (!verified && phraseColumn !== null) {
+          pairs.push({ valueColumn: value.index, style, meaning, sample: { kind: 'phrase', index: phraseColumn }, confidence: (0.7 + 0.25 * strength) * styleScore });
           continue;
         }
       }
@@ -634,13 +682,13 @@
     );
     const unambiguous = likelyValues.length === 1 && likelySamples.length === 1;
     for (const value of likelyValues) {
-      const sample = bestSampleColumn(likelySamples, value.index, () => 1);
-      if (!sample) continue;
+      const sample = partnerColumn(value.index, likelySamples.map((f) => f.index), likelyValues.map((f) => f.index), model.labels);
+      if (sample === null || value.pairShare >= 0.5) continue;
       pairs.push({
         valueColumn: value.index,
         style: 'percent',
         meaning: 'unknown',
-        sample: { kind: 'column', index: sample.index },
+        sample: { kind: 'column', index: sample },
         confidence: unambiguous ? HEADERLESS_CONFIDENCE : AMBIGUOUS_HEADERLESS_CONFIDENCE,
       });
     }
@@ -697,7 +745,7 @@
       const record = parse.parseRecord(cellText, { lang }) ?? parse.parseScore(cellText, { lang });
       return record && { n: record.wins + record.losses + record.ties, approximate: false, element, record };
     }
-    const count = source.kind === 'phrase' ? proximity.findSampleCount(cellText, lang) : parse.parseCount(cellText, { lang });
+    const count = source.kind === 'phrase' ? proximity.findSampleCount(cellText, lang) : parse.parseOnlyCount(cellText, { lang });
     return count && { n: count.value, approximate: count.approximate, element, record: null };
   }
 
@@ -807,7 +855,7 @@
     return candidates;
   }
 
-  const api = { findCandidates, findTableModels, chooseColumns, metricForToken, gamesConfirmedBy };
+  const api = { findCandidates, findTableModels, chooseColumns, columnLabelOf, metricForToken, gamesConfirmedBy };
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;

@@ -35,13 +35,20 @@ test('Chrome: teaching a WPA column marks every row, and the rule can be deleted
     });
 
     // A click while teaching must not reach the page.
-    await page.evaluate(() => document.body.addEventListener('click', () => ((/** @type {any} */ (window)).pageSawClick = true)));
-    await page.click('#wpa tbody tr:nth-child(2) td:nth-child(2)');
+    await page.evaluate(() => {
+      document.body.addEventListener('click', () => ((/** @type {any} */ (window)).pageSawClick = true));
+      const cell = /** @type {Element} */ (document.querySelector('#wpa tbody tr:nth-child(2) td:nth-child(2)'));
+      const link = Object.assign(document.createElement('a'), { href: 'https://example.invalid/' });
+      link.append(...cell.childNodes);
+      cell.append(link);
+    });
+    await page.click('#wpa tbody tr:nth-child(2) td:nth-child(2) a');
     await pause(150);
     await page.click('#wpa tbody tr:nth-child(2) td:nth-child(3)');
     await pause(300);
     await page.screenshot({ path: path.join(OUTPUT_DIR, 'chrome-teach-form.png') });
     assert.equal(await page.evaluate(() => (/** @type {any} */ (window)).pageSawClick), undefined);
+    assert.match(page.url(), /11-wpa\.html$/, 'the link did not open');
 
     // The name field has focus; Enter saves with the guessed settings (change around 0).
     await page.keyboard.press('Enter');

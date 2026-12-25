@@ -100,7 +100,8 @@
    * @returns {string}
    */
   function formatReference(pageReference, notation) {
-    const decimals = Number.isInteger(pageReference) ? 0 : notation.decimals;
+    // Its own decimals: "above 53%" would be wrong for 52.5%. Rounding first removes noise such as 52.500000001.
+    const decimals = String(Number(pageReference.toFixed(4))).split('.')[1]?.length ?? 0;
     return formatNumber(pageReference, { ...notation, decimals });
   }
 
