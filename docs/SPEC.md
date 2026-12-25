@@ -141,7 +141,7 @@ Covers random noise only, not bias …
 About 320px wide, same visual language as the tooltip, and follows `prefers-color-scheme`.
 
 - Header: extension name + current hostname.
-- Main control: a big switch "Active on lolalytics.com". If permission is missing, the switch requests it. Under it, a secondary button "Scan this page once" (uses `activeTab`, no lasting permission).
+- Main control: a big switch "Active on lolalytics.com". If permission is missing, the switch requests it. Under it, a secondary button "Scan once" (uses `activeTab`, no lasting permission).
 - Status line: "132 values found · 118 from tables · 14 from your rule". Or, when nothing is found: "No win rates found here. Teach this site →".
 - Teach this site button.
 - Settings section: confidence level (90/95/99 segmented control), reference for automatically detected win rates (50% / custom; taught rules keep their own), dim inconclusive, honesty line, peek key, show low-confidence matches (debug).
@@ -220,7 +220,7 @@ PRIVACY.md
 
 - "Active on this site": the popup calls `chrome.permissions.request({ origins: [origin + "/*"] })` inside the click handler (a user gesture is required). The background listens to `chrome.permissions.onAdded` / `onRemoved` and is the single place that calls `chrome.scripting.registerContentScripts` / `unregisterContentScripts` (id `moe-<origin>`, the ordered file list, `runAt: "document_idle"`). It also injects into already-open tabs of that origin. Doing this in the background matters because Firefox may close the popup while the permission prompt is open.
 - On `runtime.onStartup` and `onInstalled`, re-sync the registrations with the granted origins (`chrome.permissions.getAll`). Don't rely on `persistAcrossSessions` behaving the same in both browsers.
-- "Scan this page once": `chrome.scripting.executeScript` + `insertCSS` on the active tab via `activeTab`. No lasting permission.
+- "Scan once": `chrome.scripting.executeScript` + `insertCSS` on the active tab via `activeTab`. No lasting permission.
 - Guard against double injection (`if (globalThis.MarginOverlay?.started) return;`).
 
 ### Storage
@@ -263,7 +263,7 @@ PRIVACY.md
 
 0. GitHub repo: `git init` on `main`, `.gitignore`, LICENSE, README stub, `package.json`; create the GitHub repo and push the first commit.
 1. Skeleton: manifest, folder layout, namespace, `stats.js` + `parse.js` with full unit tests, icons, README stub. The extension loads in Chrome and Firefox without errors.
-2. Detection + tooltip: table strategy, annotate (Highlight API + fallback), tooltip with interval bar and theming, noise filter. Works on `playground.html` via "Scan this page once".
+2. Detection + tooltip: table strategy, annotate (Highlight API + fallback), tooltip with interval bar and theming, noise filter. Works on `playground.html` via "Scan once".
 3. Per-site activation: popup, permissions flow, background registration sync, MutationObserver re-scans, toolbar badge, live settings.
 4. Proximity strategy, dimming, peek mode, delta values, locale formatting.
 5. Teach mode + rules: the three-step picker with the metric form (any metric, own reference or none), popup rule list with edit, options page, export/import.
@@ -327,7 +327,7 @@ Found while testing in real browsers; no behaviour from the spec changed.
 - **Underline colour is plain `currentColor`.** Chrome resolves `color-mix(currentColor …)` inside `::highlight()` against the root element, which made the dots invisible on dark sections of a light page.
 - **Hover:** moving from one value straight to the next switches the tooltip at once (no second 150 ms wait), and the 80 ms hide timer is not re-armed by every pointer move.
 - **The list of content scripts** lives in `shared/content-files.js`, shared by the background (and milestone 3's registered scripts) and the browser tests.
-- **Browser tests** click the real toolbar button and the popup's "Scan this page once": in Chrome through puppeteer's `triggerAction`, in Firefox through its browser action and a frame script in the popup. Older Firefox (145) ignores the privileged-access option the Firefox helper needs, so its test loads a copy of the extension that runs the content scripts on `http://localhost` by itself.
+- **Browser tests** click the real toolbar button and the popup's "Scan once": in Chrome through puppeteer's `triggerAction`, in Firefox through its browser action and a frame script in the popup. Older Firefox (145) ignores the privileged-access option the Firefox helper needs, so its test loads a copy of the extension that runs the content scripts on `http://localhost` by itself.
 
 ## Agreed decisions for milestone 3 (2026-12-16)
 
@@ -335,12 +335,12 @@ Approved with the popup mockup:
 
 - Settings are always visible in the popup, under the site switch.
 - The status line is only "132 values found" (or "No win rates found on this page."). From milestone 5 it adds how many came from taught rules, only when any did.
-- "Scan this page once" shows only while the site is off.
+- "Scan once" shows only while the site is off.
 - The header shows only the extension name; the host name is in "Active on lolalytics.com".
 - "Show low-confidence matches" lives on the options page, not in the popup.
 - The win-rate reference is a plain number field (default 50 %).
 - The dim setting is labelled "Dim values too close to call".
-- Toolbar badge: the count when above 0, "999+" above 999, neutral grey. It also shows after "Scan this page once" and clears when the tab loads a new page.
+- Toolbar badge: the count when above 0, "999+" above 999, neutral grey. It also shows after "Scan once" and clears when the tab loads a new page.
 - Switching a site off removes every mark from its open tabs at once, without a reload.
 
 Implementation notes:
@@ -358,7 +358,7 @@ Implementation notes:
 
 ## Implementation notes from milestone 5 (2026-12-16)
 
-- **Starting teach mode:** the popup's "Teach a value" button works on any page, including sites that are off, through activeTab (like "Scan this page once"). The popup closes, because the next click goes to the page.
+- **Starting teach mode:** the popup's "Teach a value" button works on any page, including sites that are off, through activeTab (like "Scan once"). The popup closes, because the next click goes to the page.
 - **Teach panel:** sits at the bottom of the window, since the top of a stats page is usually the header people need. It has three steps:
   1. Click the value.
   2. Click its count.

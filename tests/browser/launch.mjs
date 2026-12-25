@@ -32,7 +32,7 @@ export const FIREFOX_UUID = '6d0c6c38-3a0b-4c5e-9d64-1f2a7e0b5c11';
  */
 
 /**
- * @param {{ executablePath?: string, extensionDir?: string }} [options]
+ * @param {{ executablePath?: string, extensionDir?: string, lang?: string, keepWelcome?: boolean }} [options]  lang: the browser's own language.
  * @returns {Promise<LaunchedBrowser>}
  */
 export async function launchChrome(options = {}) {
@@ -51,6 +51,8 @@ export async function launchChrome(options = {}) {
     enableExtensions: [options.extensionDir ?? EXTENSION_DIR],
     executablePath: options.executablePath,
     userDataDir,
+    // Chrome on Linux takes its language from the environment, not from --lang.
+    env: { ...process.env, LANGUAGE: options.lang ?? 'en' },
   });
   const close = async () => {
     await browser.close();
@@ -62,6 +64,9 @@ export async function launchChrome(options = {}) {
       (target) => target.type() === 'service_worker' && target.url().endsWith('/background.js'),
       { timeout: 10000 }
     );
+    // Installing opens the welcome page. Left open, it could cover the page under test.
+    const welcome = await browser.waitForTarget((target) => target.url().endsWith('/welcome/welcome.html'), { timeout: 10000 });
+    if (!options.keepWelcome) await (await welcome.page())?.close();
     return { browser, extensionBaseUrl: worker.url().replace(/background\.js$/, ''), close };
   } catch (error) {
     await close();
@@ -284,7 +289,7 @@ export async function chromeWithPopup(browser, page, use) {
 }
 
 /**
- * Clicks the toolbar button on the page, then "Scan this page once" in the popup.
+ * Clicks the toolbar button on the page, then "Scan once" in the popup.
  * @param {import('puppeteer').Browser} browser  A browser from launchChrome().
  * @param {import('puppeteer').Page} page  The tab to scan.
  * @param {{ settings?: Partial<Settings> }} [options]  Stored before scanning.
@@ -396,7 +401,7 @@ export async function firefoxInPopup(browser, body) {
 }
 
 /**
- * Clicks the toolbar button in the current tab, then "Scan this page once" in the popup.
+ * Clicks the toolbar button in the current tab, then "Scan once" in the popup.
  * @param {import('puppeteer').Browser} browser  A browser from launchFirefox().
  * @param {{ settings?: Partial<Settings> }} [options]  Stored before scanning.
  * @returns {Promise<string>}  The popup's status line.

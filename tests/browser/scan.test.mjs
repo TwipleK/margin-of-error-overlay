@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * "Scan this page once" on the playground, through the real toolbar popup, in
+ * "Scan once" on the playground, through the real toolbar popup, in
  * Chrome, Firefox and Firefox 145 (which needs the underline fallback).
  * Screenshots of the tooltips land in tests/browser/output/ for a look by eye.
  */
@@ -147,7 +147,7 @@ async function screenshotDetailed(page, scan, name) {
   }
 }
 
-test('Chrome: "Scan this page once" marks the right values and shows the tooltip', async () => {
+test('Chrome: "Scan once" marks the right values and shows the tooltip', async () => {
   const playground = await startPlayground();
   const { browser, close } = await launchChrome();
   try {
@@ -167,7 +167,7 @@ test('Chrome: "Scan this page once" marks the right values and shows the tooltip
   }
 });
 
-test('Firefox: "Scan this page once" marks the right values and shows the tooltip', async () => {
+test('Firefox: "Scan once" marks the right values and shows the tooltip', async () => {
   const playground = await startPlayground();
   const { browser, close } = await launchFirefox();
   try {

@@ -136,8 +136,10 @@ body {
   color: inherit;
   text-align: right;
   background: var(--field);
+  appearance: textfield; /* the arrows would sit on top of the number */
 }
 
+.number input::-webkit-inner-spin-button { display: none; }
 .number input:invalid { border-color: var(--warning); }
 
 /* Buttons */

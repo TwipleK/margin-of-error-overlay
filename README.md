@@ -27,7 +27,7 @@ Chrome 121 or newer, Firefox 140 or newer.
 Click the toolbar button on a stats page.
 
 - **Active on *site*** switches the overlay on for that site. The browser asks for permission once; from then on the site is scanned whenever you open it, and again when tables sort, page or update. Switching off removes the permission and everything on the page. Alt+Shift+M does the same from the keyboard.
-- **Scan this page once** marks the current page without switching the site on.
+- **Scan once** marks the current page without switching the site on.
 - **Teach a value**: see below.
 - **Confidence** (90 / 95 / 99%), **Compare win rates with** (50% by default), **Tooltip** (Simple / Detailed), **Dim values too close to call** and **Hold to show every ±** (Alt / Shift / Ctrl) apply at once to every open page.
 
@@ -82,7 +82,7 @@ npm run icons          # redraws icons/ from scripts/make-icons.js
 npm run playground     # serves tests/playground.html on http://localhost:8080
 ```
 
-To try it by hand: run `npm run playground`, open http://localhost:8080/tests/playground.html, click the extension's toolbar button and press "Scan this page once". The steps to check by hand before a release are in [docs/manual-test-checklist.md](docs/manual-test-checklist.md); the full specification and the decisions made along the way are in [docs/SPEC.md](docs/SPEC.md).
+To try it by hand: run `npm run playground`, open http://localhost:8080/tests/playground.html, click the extension's toolbar button and press "Scan once". The steps to check by hand before a release are in [docs/manual-test-checklist.md](docs/manual-test-checklist.md); the full specification and the decisions made along the way are in [docs/SPEC.md](docs/SPEC.md).
 
 The code is plain JavaScript with JSDoc types, checked by TypeScript (`// @ts-check` in every file). Content scripts are classic scripts that attach to `globalThis.MarginOverlay`, in the order given by `shared/content-files.js`; the same files are `require()`d by the Node tests.
 

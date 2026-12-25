@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * The toolbar popup: the per-site switch, "Scan this page once", teach mode
+ * The toolbar popup: the per-site switch, "Scan once", teach mode
  * and this site's rules, the status line and the settings.
  */
 'use strict';

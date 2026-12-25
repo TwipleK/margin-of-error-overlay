@@ -12,7 +12,7 @@
 
   const overlay = MarginOverlay;
   // The background checks this before injecting, but a registered script and a
-  // "Scan this page once" could still race. The first one wins.
+  // "Scan once" could still race. The first one wins.
   if (overlay.started) return;
   overlay.started = true;
 

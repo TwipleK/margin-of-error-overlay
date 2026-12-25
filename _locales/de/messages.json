@@ -18,7 +18,7 @@
     "message": "Auf dieser Seite nicht möglich"
   },
   "scanOnce": {
-    "message": "Seite einmal scannen"
+    "message": "Einmal scannen"
   },
   "teachValue": {
     "message": "Wert beibringen"
@@ -105,7 +105,7 @@
     "message": "Darstellung"
   },
   "automatic": {
-    "message": "Automatisch"
+    "message": "Auto"
   },
   "light": {
     "message": "Hell"
@@ -327,7 +327,7 @@
     "message": "Wie weit kann diese Winrate danebenliegen?"
   },
   "welcomeIntro": {
-    "message": "Beide zeigen unten 53,1 %. Zeig mit der Maus auf die Zahlen."
+    "message": "Die ersten beiden Builds zeigen beide 53,1 %. Zeig mit der Maus auf die Zahlen, um sie zu vergleichen."
   },
   "welcomeColPick": {
     "message": "Wahl"
@@ -348,13 +348,13 @@
     "message": "Alter Build"
   },
   "welcomeExplain": {
-    "message": "Nach 412 Spielen könnten 53,1 % in Wahrheit alles von 48 % bis 58 % sein. Darum ist der Wert blasser: Es ist zu knapp. Nach 41.200 Spielen kann er nur noch einen halben Punkt danebenliegen."
+    "message": "Nach 412 Spielen kann allein der Zufall 53,1 % um fast 5 Punkte verschieben. Der neue Build könnte genauso gut öfter verlieren als gewinnen, darum ist seine Zahl blasser. Nach 41.200 Spielen macht der Zufall nur noch etwa einen halben Punkt aus."
   },
   "welcomeStart": {
     "message": "Auf einer Website benutzen"
   },
   "welcomeStep1": {
-    "message": "Öffne eine Seite mit Winrates und klicke in der Symbolleiste auf ±. In Chrome steckt der Knopf oft hinter dem Puzzleteil."
+    "message": "Öffne eine Seite mit Winrates und klicke in der Symbolleiste auf ±. Der Knopf steckt oft hinter dem Puzzleteil."
   },
   "welcomeStep2": {
     "message": "Schalte die Website ein. Sie bleibt an, bis du sie ausschaltest. Alle anderen Websites bleiben unberührt."
@@ -363,7 +363,7 @@
     "message": "Halte Alt gedrückt, um das ± aller Werte auf einmal zu sehen."
   },
   "welcomeStep4": {
-    "message": "Wird ein Wert nicht gefunden oder ist es etwas anderes, zum Beispiel WPA? Drücke „Wert beibringen“ und klicke ihn einmal an."
+    "message": "Wird ein Wert nicht gefunden oder ist es etwas anderes, zum Beispiel WPA? Drücke „Wert beibringen“ und klicke dann auf den Wert und auf die Anzahl der Spiele."
   },
   "welcomePrivacy": {
     "message": "Alles passiert in deinem Browser. Es wird nichts gesendet."

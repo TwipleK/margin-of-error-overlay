@@ -18,7 +18,7 @@
     "message": "Can't run on this page"
   },
   "scanOnce": {
-    "message": "Scan this page once"
+    "message": "Scan once"
   },
   "teachValue": {
     "message": "Teach a value"
@@ -105,7 +105,7 @@
     "message": "Theme"
   },
   "automatic": {
-    "message": "Automatic"
+    "message": "Auto"
   },
   "light": {
     "message": "Light"
@@ -327,7 +327,7 @@
     "message": "How far off could that win rate be?"
   },
   "welcomeIntro": {
-    "message": "Both picks below show 53.1%. Point at the numbers."
+    "message": "The first two builds both show 53.1%. Point at the numbers to compare them."
   },
   "welcomeColPick": {
     "message": "Pick"
@@ -348,13 +348,13 @@
     "message": "Old build"
   },
   "welcomeExplain": {
-    "message": "After 412 games, 53.1% could really be anything from 48% to 58%, so it's dimmed: too close to call. After 41,200 games it can only be off by half a point."
+    "message": "After 412 games, luck alone can move 53.1% by almost 5 points. The new build could just as well be a losing one, so its number is dimmed. After 41,200 games, luck moves it by only about half a point."
   },
   "welcomeStart": {
     "message": "Use it on a site"
   },
   "welcomeStep1": {
-    "message": "Open a page with win rates and click the ± button in the toolbar. In Chrome it may be behind the puzzle piece."
+    "message": "Open a page with win rates and click the ± button in the toolbar. It may be hidden behind the puzzle piece."
   },
   "welcomeStep2": {
     "message": "Switch the site on. It stays on until you switch it off, and every other site is left alone."
@@ -363,7 +363,7 @@
     "message": "Hold Alt to see the ± of every value at once."
   },
   "welcomeStep4": {
-    "message": "If a value isn't found, or it's another stat such as WPA, press Teach a value and click it once."
+    "message": "If a value isn't found, or it's another stat such as WPA, press Teach a value, then click the value and its number of games."
   },
   "welcomePrivacy": {
     "message": "Everything happens in your browser. Nothing is sent anywhere."
