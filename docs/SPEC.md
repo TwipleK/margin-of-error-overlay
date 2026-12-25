@@ -287,7 +287,7 @@ These came from checking the spec against current MDN and Chrome docs, and from 
 - Desktop Firefox only (no `gecko_android`), because hover and the peek key need a mouse and keyboard.
 
 ### Behaviour
-- The toggle shortcut is `Alt+Shift+M` (`Ctrl+Shift+M` is taken in both browsers). Turning a site off always works. Turning it on calls `permissions.request()` straight away, which Firefox allows from a shortcut. If Chrome refuses, the extension opens the popup (`action.openPopup()`, Chrome 127+) so the user can flip the switch there.
+- The toggle shortcut is `Alt+Shift+M` (`Ctrl+Shift+M` is taken in both browsers). Turning a site off always works. Turning it on opens the popup (`action.openPopup()`, Chrome 127+), where the user flips the switch. (Changed for 1.0.0, see the end of this file.)
 - "Games needed" at ±0.5 is decided per metric: if every matched value of that rule or column on the page is within ±2, the target is ±0.5 and the line shows only when the margin is above 0.5. Otherwise the target is ±1.
 - Elements get `data-moe-verdict` as well as `data-moe`, because the dim rule needs it.
 - The page stylesheet is a constructed sheet in `document.adoptedStyleSheets`, so no node goes into the page. (The `<style>` fallback planned here was dropped in milestone 2, see the implementation notes below.)
@@ -375,3 +375,43 @@ Implementation notes:
 - **Fixed during profiling:** a `%` inside a `<script>` led the card search up to `<body>`, which made scans quadratic (400 rows took 2 s). Invisible text is now skipped, and blocks of 300+ characters are not treated as cards.
 - **Extension reloads and updates:** a new copy of the content scripts fires `margin-of-error-overlay:replaced` on the document before it starts. An older copy whose connection to the extension is gone (`chrome.runtime.id` unset) removes its highlights, style sheet, attributes and overlay. The same check runs before every scan.
 - **Packaging:** `npm run package` writes `dist/margin-of-error-overlay-{chrome,firefox}-<version>.zip` with Node's zlib only. Each zip contains the runtime files only and a manifest without the other browser's keys. Timestamps are fixed, so the same sources always give the same bytes.
+
+## Decisions and notes for 1.0.0 (2026-12-25)
+
+### Detection, after testing on real pages
+
+Pages from lolalytics, op.gg, coachless.gg, aoestats, limitlesstcg, 17lands, MetaTFT, Wikipedia (sports and elections), Steam and wetter.com were saved and checked. Everything below is general; there are still no rules for single sites.
+
+- **Ranks are not games.** "#" means "number of games" only if the column doesn't count 1, 2, 3 … and isn't labelled as a rank for screen readers. On a page without game counts nothing is marked.
+- **Values without "%"** are read when the header says win rate: `52.70`, or `.583` in sports tables. Without such a header they are left alone.
+- **Headers in other places:** a header may stand outside the rows' container, beside them (a strip of cards with the labels on the left), or have fewer cells than the rows. Then columns are matched from the right, and only if each cell holds a single number.
+- **Wins and losses** ("229W · 141L", W and L columns, "6890 - 5977 - 309") give the number of games if they work out to the shown percentage. They win over a vague "Count" header, which may count decks or players.
+- **"≥ 100 picks" is a filter, not a count.** "Average win rate" has no count of its own on the page. Neither is used.
+- **Nothing is compared with 50% unless the page calls it a win rate.** WPA, win probability, win probability added, win shares and first-blood rates are never marked automatically. A percentage column without any header is called "Rate" and has no comparison. "WR Delta" is a change, compared with 0.
+- **Left to Teach a value on purpose:** pages that never name the value, such as lolalytics' counters ("46.15% VS … 130 Games"), its core-build icons and coachless' WPA tables.
+
+### Settings
+
+- The popup keeps the everyday settings. The options page got the rest: any confidence level from 50 to 99.9%, theme (auto / light / dark), decimals (auto / 0 / 1 / 2), the sample warning limit (default 100 games, 0 turns it off) and *Reset settings*.
+- Reset has an *Undo* instead of a question, and never touches taught rules.
+- A confidence level set on the options page appears as a fourth button in the popup.
+- z comes from Acklam's approximation of the normal distribution instead of a table of three rounded values. 95% stays 1.96.
+- A margin is never shown as `±0.0%`; it gets another decimal instead.
+- "Theme" covers the tooltip, the peek badges, the teach panel and the extension's own pages. *Auto* follows the page for the tooltip and the system for the extension's pages.
+
+### First run
+
+- Installing opens `welcome/welcome.html` once. Updates don't. It explains the idea with a small table that runs the real content scripts, then lists how to switch a site on.
+
+### Languages
+
+- English and German, chosen by the browser's language, through `_locales` and `shared/i18n.js`. Numbers in tooltips still follow the language of the page.
+- `tests/unit/i18n.test.js` checks that both languages have the same texts and that none is missing or unused.
+
+### Shortcut
+
+- Alt+Shift+M can't switch a site on by itself. Chrome doesn't allow the permission prompt from a shortcut. Firefox 162 looks for the prompt's window in the hidden background page and fails. So the shortcut switches a site off directly and opens the popup to switch it on, the same in both browsers.
+
+### Icon
+
+- `icon-128.png` has 16 px of clear space on each side, as the Chrome Web Store asks. The smaller ones fill their square.

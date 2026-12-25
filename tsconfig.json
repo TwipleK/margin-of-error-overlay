@@ -21,6 +21,7 @@
     "options/**/*.js",
     "welcome/**/*.js",
     "scripts/**/*.js",
+    "scripts/**/*.mjs",
     "tests/**/*.js",
     "tests/**/*.mjs",
     "types/**/*.d.ts"

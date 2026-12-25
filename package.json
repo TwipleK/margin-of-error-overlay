@@ -14,6 +14,7 @@
     "lint": "web-ext lint",
     "icons": "node scripts/make-icons.js",
     "playground": "node scripts/serve.js",
+    "screenshots": "node scripts/store-screenshots.mjs",
     "package": "node scripts/package.js"
   },
   "devDependencies": {

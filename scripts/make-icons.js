@@ -16,6 +16,8 @@ const SIZES = [16, 32, 48, 128];
 const BACKGROUND = [0x1b, 0x1d, 0x22];
 const GLYPH = [0xf2, 0xf3, 0xf5];
 const CORNER_RADIUS = 0.22; // as a share of the icon size
+/** The Chrome Web Store wants its 128 px icon as 96 px of artwork with a clear edge around it. */
+const PADDING = { 128: 16 };
 
 /** @typedef {{ x: number, y: number, width: number, height: number }} Rect */
 
@@ -105,6 +107,22 @@ function renderPixels(size) {
 }
 
 /**
+ * Puts a square drawing in the middle of a larger, transparent one.
+ * @param {Buffer} pixels
+ * @param {number} size
+ * @param {number} padding
+ * @returns {Buffer}
+ */
+function addPadding(pixels, size, padding) {
+  const outer = size + 2 * padding;
+  const result = Buffer.alloc(outer * outer * 4);
+  for (let y = 0; y < size; y++) {
+    pixels.copy(result, ((y + padding) * outer + padding) * 4, y * size * 4, (y + 1) * size * 4);
+  }
+  return result;
+}
+
+/**
  * @param {string} type
  * @param {Buffer} data
  */
@@ -153,7 +171,7 @@ function hex(rgb) {
 }
 
 /**
- * The same drawing as the 128 px PNG, as an SVG for stores and the README.
+ * The same drawing as an SVG, without padding.
  * @returns {string}
  */
 function buildSvg() {
@@ -174,7 +192,9 @@ function main() {
   fs.mkdirSync(OUT_DIR, { recursive: true });
   fs.writeFileSync(path.join(OUT_DIR, 'icon.svg'), buildSvg());
   for (const size of SIZES) {
-    fs.writeFileSync(path.join(OUT_DIR, `icon-${size}.png`), encodePng(size, renderPixels(size)));
+    const padding = PADDING[/** @type {128} */ (size)] ?? 0;
+    const pixels = addPadding(renderPixels(size - 2 * padding), size - 2 * padding, padding);
+    fs.writeFileSync(path.join(OUT_DIR, `icon-${size}.png`), encodePng(size, pixels));
   }
   console.log(`Wrote icons/icon.svg and ${SIZES.map((s) => `icon-${s}.png`).join(', ')}`);
 }
