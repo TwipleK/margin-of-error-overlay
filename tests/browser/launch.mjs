@@ -18,7 +18,7 @@ import contentFiles from '../../shared/content-files.js';
 const { CONTENT_FILES } = contentFiles;
 
 export const EXTENSION_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-export const GECKO_ID = 'margin-of-error-overlay@clemens.dev';
+export const GECKO_ID = 'margin-of-error-overlay@twiplek.github.io';
 
 // Firefox gives every extension a random internal UUID per profile. Fixing it
 // gives the extension pages a known moz-extension:// address.
@@ -32,7 +32,7 @@ export const FIREFOX_UUID = '6d0c6c38-3a0b-4c5e-9d64-1f2a7e0b5c11';
  */
 
 /**
- * @param {{ executablePath?: string, extensionDir?: string }} [options]
+ * @param {{ executablePath?: string, extensionDir?: string, lang?: string, keepWelcome?: boolean }} [options]  lang: the browser's own language.
  * @returns {Promise<LaunchedBrowser>}
  */
 export async function launchChrome(options = {}) {
@@ -51,6 +51,8 @@ export async function launchChrome(options = {}) {
     enableExtensions: [options.extensionDir ?? EXTENSION_DIR],
     executablePath: options.executablePath,
     userDataDir,
+    // Chrome on Linux takes its language from the environment, not from --lang.
+    env: { ...process.env, LANGUAGE: options.lang ?? 'en' },
   });
   const close = async () => {
     await browser.close();
@@ -62,6 +64,9 @@ export async function launchChrome(options = {}) {
       (target) => target.type() === 'service_worker' && target.url().endsWith('/background.js'),
       { timeout: 10000 }
     );
+    // Installing opens the welcome page. Left open, it could cover the page under test.
+    const welcome = await browser.waitForTarget((target) => target.url().endsWith('/welcome/welcome.html'), { timeout: 10000 });
+    if (!options.keepWelcome) await (await welcome.page())?.close();
     return { browser, extensionBaseUrl: worker.url().replace(/background\.js$/, ''), close };
   } catch (error) {
     await close();
@@ -250,6 +255,72 @@ export async function hoverValue(page, selector, index = 0) {
   return point;
 }
 
+/** @typedef {import('puppeteer').Protocol.DOM.Node} DomNode */
+
+/**
+ * The overlay's element with everything inside, in Chrome. Its Shadow DOM is
+ * closed, so only the DevTools protocol can read it.
+ * @param {import('puppeteer').Page} page
+ * @returns {Promise<DomNode | undefined>}
+ */
+async function overlayNode(page) {
+  const session = await page.createCDPSession();
+  try {
+    const { root } = await session.send('DOM.getDocument', { depth: -1, pierce: true });
+    /** @type {(node: DomNode) => DomNode | undefined} */
+    const findHost = (node) => {
+      if (node.localName === 'margin-of-error-overlay') return node;
+      for (const child of node.children ?? []) {
+        const host = findHost(child);
+        if (host) return host;
+      }
+      return undefined;
+    };
+    return findHost(root);
+  } finally {
+    await session.detach();
+  }
+}
+
+/** @param {DomNode} node @param {string} name */
+function attributeOf(node, name) {
+  const attributes = node.attributes ?? [];
+  for (let i = 0; i < attributes.length; i += 2) if (attributes[i] === name) return attributes[i + 1];
+  return undefined;
+}
+
+/**
+ * The text the overlay shows right now: tooltip, peek badges or teach banner.
+ * @param {import('puppeteer').Page} page
+ * @returns {Promise<string>}  '' while nothing is showing.
+ */
+export async function overlayText(page) {
+  /** @type {(node: DomNode) => string[]} */
+  const texts = (node) => {
+    if (node.localName === 'style' || attributeOf(node, 'hidden') !== undefined) return [];
+    // A hidden tooltip keeps its text and is only transparent.
+    const classes = attributeOf(node, 'class')?.split(' ') ?? [];
+    if (classes.includes('tip') && !classes.includes('visible')) return [];
+    if (node.nodeType === 3) return [node.nodeValue.trim()];
+    return [...(node.children ?? []), ...(node.shadowRoots ?? [])].flatMap(texts);
+  };
+  const host = await overlayNode(page);
+  return host ? texts(host).filter(Boolean).join(' ') : '';
+}
+
+/**
+ * How far from the top of the window peek mode draws its first badge.
+ * @param {import('puppeteer').Page} page
+ * @returns {Promise<number>}  NaN if there is none.
+ */
+export async function badgeTop(page) {
+  /** @type {(node: DomNode) => DomNode[]} */
+  const all = (node) => [node, ...[...(node.children ?? []), ...(node.shadowRoots ?? [])].flatMap(all)];
+  const host = await overlayNode(page);
+  const badge = host && all(host).find((node) => attributeOf(node, 'class')?.split(' ').includes('badge'));
+  return Number(badge && attributeOf(badge, 'style')?.match(/translate\([^,]+, (-?[\d.]+)px\)/)?.[1]);
+}
+
 // ------------------------------------------------------------------ the toolbar popup
 
 /**
@@ -284,7 +355,7 @@ export async function chromeWithPopup(browser, page, use) {
 }
 
 /**
- * Clicks the toolbar button on the page, then "Scan this page once" in the popup.
+ * Clicks the toolbar button on the page, then "Scan once" in the popup.
  * @param {import('puppeteer').Browser} browser  A browser from launchChrome().
  * @param {import('puppeteer').Page} page  The tab to scan.
  * @param {{ settings?: Partial<Settings> }} [options]  Stored before scanning.
@@ -396,7 +467,7 @@ export async function firefoxInPopup(browser, body) {
 }
 
 /**
- * Clicks the toolbar button in the current tab, then "Scan this page once" in the popup.
+ * Clicks the toolbar button in the current tab, then "Scan once" in the popup.
  * @param {import('puppeteer').Browser} browser  A browser from launchFirefox().
  * @param {{ settings?: Partial<Settings> }} [options]  Stored before scanning.
  * @returns {Promise<string>}  The popup's status line.
@@ -440,7 +511,7 @@ export function cachedFirefox(version) {
  */
 export function extensionCopy(options = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'moe-extension-'));
-  for (const entry of ['manifest.json', 'background.js', 'content', 'shared', 'popup', 'options', 'icons']) {
+  for (const entry of ['manifest.json', 'background.js', 'content', 'shared', 'popup', 'options', 'welcome', '_locales', 'icons']) {
     fs.cpSync(path.join(EXTENSION_DIR, entry), path.join(dir, entry), { recursive: true });
   }
   const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));

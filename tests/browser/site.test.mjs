@@ -19,7 +19,7 @@ import {
   eventually,
 } from './launch.mjs';
 
-const TOTAL = 39;
+const TOTAL = 63;
 const SORTED_RESORT_TABLE = ['58.3%', '54.6%', '51.8%', '46.1%'];
 
 /** @param {import('puppeteer').Page} page */
@@ -49,6 +49,8 @@ async function checkLivePage(page, storeSettings) {
   await page.click('#update');
   await new Promise((resolve) => setTimeout(resolve, 600));
   assert.equal(await countMarks(page), TOTAL);
+  const shown = await page.$$eval('#resort tbody td:nth-child(2)', (cells) => cells.map((cell) => cell.textContent?.trim()));
+  assert.deepEqual((await markedValues(page))['10-resort.html'], shown, 'the marks are on the new numbers');
 
   // Settings apply without a reload.
   assert.equal(await dimmedOpacity(page), '0.55');

@@ -163,7 +163,7 @@
       lang,
       percent: token.kind === 'percent' || token.kind === 'delta',
       signed: metric.valueType === 'change',
-      decimals: MarginOverlay.format.displayDecimals(metric.scale, token.decimals),
+      decimals: MarginOverlay.format.displayDecimals(metric.scale, token.decimals, settings?.decimals),
     };
   }
 
@@ -225,6 +225,7 @@
           n: candidate.n,
           metric: candidate.metric,
           confidence: settings.confidence,
+          minSample: settings.minSample,
         });
       } catch (error) {
         if (!(error instanceof RangeError)) throw error;
@@ -323,7 +324,9 @@
    * @returns {{ annotation: Annotation, rect: DOMRect } | null}
    */
   function annotationAt(target, x, y) {
-    const element = target instanceof Element ? target.closest('[data-moe]') : null;
+    let element = target instanceof Element ? target.closest('[data-moe]') : null;
+    // Perhaps a see-through link or button lies over the row.
+    if (!element && annotatedElements.size > 0) element = MarginOverlay.overlay.visibleElementAt(x, y, (e) => e.hasAttribute('data-moe'));
     if (!element) return null;
     for (const annotation of annotations.get(element) ?? []) {
       for (const rect of annotation.range.getClientRects()) {
@@ -389,6 +392,15 @@
     MarginOverlay.tooltip.hide();
   }
 
+  /**
+   * The mouse left the page, for example into the browser's address bar. Lifting
+   * a finger counts as leaving too, but then the tooltip should stay readable.
+   * @param {PointerEvent} event
+   */
+  function onLeavePage(event) {
+    if (event.pointerType === 'mouse') hideNow();
+  }
+
   const LISTENER_OPTIONS = { passive: true, capture: true };
 
   function addListeners() {
@@ -396,6 +408,7 @@
     document.addEventListener('pointermove', onPointer, LISTENER_OPTIONS);
     // The tooltip is fixed to the viewport, so it would drift away from a scrolled value.
     window.addEventListener('scroll', hideNow, LISTENER_OPTIONS);
+    document.documentElement.addEventListener('pointerleave', onLeavePage);
     window.addEventListener('blur', hideNow);
   }
 
@@ -403,6 +416,7 @@
     document.removeEventListener('pointerover', onPointer, LISTENER_OPTIONS);
     document.removeEventListener('pointermove', onPointer, LISTENER_OPTIONS);
     window.removeEventListener('scroll', hideNow, LISTENER_OPTIONS);
+    document.documentElement.removeEventListener('pointerleave', onLeavePage);
     window.removeEventListener('blur', hideNow);
   }
 
@@ -413,6 +427,7 @@
    */
   function init(options) {
     settings = options.settings;
+    MarginOverlay.tooltip.setTheme(settings.theme);
     useHighlights = canUseHighlights(options.environment);
     installPageStyle();
     addListeners();
@@ -436,6 +451,7 @@
    */
   function updateSettings(next) {
     settings = next;
+    MarginOverlay.tooltip.setTheme(next.theme);
     hideNow();
     installPageStyle();
   }

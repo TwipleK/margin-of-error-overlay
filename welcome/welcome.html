@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width">
+  <title>Margin of Error Overlay</title>
+  <link rel="icon" href="../icons/icon-32.png">
+  <link rel="stylesheet" href="../shared/pages.css">
+  <link rel="stylesheet" href="welcome.css">
+</head>
+<body>
+  <main>
+    <p class="name"><img src="../icons/icon-48.png" alt="" width="24" height="24"> Margin of Error Overlay</p>
+    <h1 data-i18n="welcomeTitle"></h1>
+    <p data-i18n="welcomeIntro"></p>
+
+    <!-- The extension itself runs on this page, so this table is marked like any other. -->
+    <table id="demo">
+      <thead>
+        <tr><th data-i18n="welcomeColPick"></th><th data-i18n="welcomeColWinRate"></th><th data-i18n="welcomeColGames"></th></tr>
+      </thead>
+      <tbody>
+        <tr><td data-i18n="welcomePickA"></td><td data-percent="53.1"></td><td data-count="412"></td></tr>
+        <tr><td data-i18n="welcomePickB"></td><td data-percent="53.1"></td><td data-count="41200"></td></tr>
+        <tr><td data-i18n="welcomePickC"></td><td data-percent="48.2"></td><td data-count="9870"></td></tr>
+      </tbody>
+    </table>
+    <p data-i18n="welcomeExplain"></p>
+
+    <h2 data-i18n="welcomeStart"></h2>
+    <ol>
+      <li data-i18n="welcomeStep1"></li>
+      <li data-i18n="welcomeStep2"></li>
+      <li data-i18n="welcomeStep3"></li>
+      <li data-i18n="welcomeStep4"></li>
+    </ol>
+    <p class="end"><span data-i18n="welcomePrivacy"></span> <a href="../options/options.html" data-i18n="options"></a></p>
+  </main>
+  <script src="../shared/i18n.js"></script>
+  <script src="../shared/content-files.js"></script>
+  <script src="welcome.js"></script>
+</body>
+</html>

@@ -19,9 +19,21 @@ test('valid values are kept', () => {
 });
 
 test('invalid or unknown values fall back to defaults and are dropped', () => {
-  const settings = migrateSettings({ confidence: 80, winRateReference: 150, tooltipStyle: 'fancy', honestyLine: true });
+  const settings = migrateSettings({ confidence: 100, winRateReference: 150, tooltipStyle: 'fancy', theme: 'pink', decimals: 7, minSample: -5, honestyLine: true });
   assert.equal(settings.confidence, 95);
   assert.equal(settings.winRateReference, 50);
   assert.equal(settings.tooltipStyle, 'simple');
+  assert.equal(settings.theme, 'auto');
+  assert.equal(settings.decimals, 'auto');
+  assert.equal(settings.minSample, 100);
   assert.equal('honestyLine' in settings, false);
+});
+
+test('own confidence level, theme, decimals and sample limit are kept', () => {
+  const settings = migrateSettings({ confidence: 97.5, theme: 'dark', decimals: 0, minSample: 0 });
+  assert.equal(settings.confidence, 97.5);
+  assert.equal(settings.theme, 'dark');
+  assert.equal(settings.decimals, 0);
+  assert.equal(settings.minSample, 0);
+  assert.equal(migrateSettings({ confidence: 95.44 }).confidence, 95.4, 'one decimal is enough');
 });

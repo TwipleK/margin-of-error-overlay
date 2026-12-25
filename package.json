@@ -1,6 +1,6 @@
 {
   "name": "margin-of-error-overlay",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Browser extension that shows the margin of error on win rates and similar stats.",
   "license": "MIT",
@@ -14,6 +14,7 @@
     "lint": "web-ext lint",
     "icons": "node scripts/make-icons.js",
     "playground": "node scripts/serve.js",
+    "screenshots": "node scripts/store-screenshots.mjs",
     "package": "node scripts/package.js"
   },
   "devDependencies": {

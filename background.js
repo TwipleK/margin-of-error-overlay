@@ -9,13 +9,13 @@
  * - Keeps one content script registration per site the user switched on, in
  *   step with the granted host permissions. This lives here rather than in the
  *   popup because Firefox may close the popup while the permission prompt is open.
- * - "Scan this page once" and teach mode through activeTab.
+ * - "Scan once" and teach mode through activeTab.
  * - The toolbar badge and the Alt+Shift+M shortcut.
  */
 'use strict';
 
 if (typeof importScripts === 'function') {
-  importScripts('shared/messages.js', 'shared/content-files.js', 'shared/sites.js');
+  importScripts('shared/messages.js', 'shared/i18n.js', 'shared/content-files.js', 'shared/sites.js');
 }
 
 const { MESSAGES } = MarginOverlay.messages;
@@ -43,7 +43,7 @@ async function injectOrRescan(tabId) {
 }
 
 /**
- * "Scan this page once": works through activeTab, so no lasting permission.
+ * "Scan once": works through activeTab, so no lasting permission.
  * @param {number} tabId
  * @returns {Promise<{ ok: true }>}
  */
@@ -53,7 +53,7 @@ async function scanOnce(tabId) {
 }
 
 /**
- * Teach mode in a tab (through activeTab, like "Scan this page once"). Freshly
+ * Teach mode in a tab (through activeTab, like "Scan once"). Freshly
  * injected scripts need a moment before they listen, so the message is retried.
  * @param {number} tabId
  * @param {string | undefined} editRuleId  A stored rule to edit instead of teaching a new one.
@@ -71,7 +71,7 @@ async function teach(tabId, editRuleId) {
     }
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  throw new Error("The page didn't respond.");
+  throw new Error(MarginOverlay.i18n.t('pageNoResponse'));
 }
 
 // ------------------------------------------------------------------ per-site registrations
@@ -152,10 +152,12 @@ chrome.runtime.onStartup.addListener(() => {
   syncRegistrations().catch(console.error);
 });
 // After an install or update, open tabs of switched-on sites get the new scripts too.
-chrome.runtime.onInstalled.addListener(() => {
+// A first install also explains itself once.
+chrome.runtime.onInstalled.addListener((details) => {
   grantedSites()
     .then(onSitesAdded)
     .catch(console.error);
+  if (details.reason === 'install') chrome.tabs.create({ url: chrome.runtime.getURL('welcome/welcome.html') }).catch(console.error);
 });
 
 // ------------------------------------------------------------------ badge
@@ -178,9 +180,10 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
 // ------------------------------------------------------------------ shortcut
 
 /**
- * Alt+Shift+M: switches the current site on or off. Turning it off always
- * works. Turning it on needs the permission prompt; Firefox allows that from a
- * shortcut, Chrome may refuse, and then the popup opens so the user can use the switch.
+ * Alt+Shift+M: switches the current site off, or opens the popup with the
+ * switch to turn it on. It can't turn it on by itself: that needs the
+ * permission prompt, which Chrome refuses to show for a shortcut and Firefox
+ * (162) fails to show because it looks for a window in the background page.
  * @param {chrome.tabs.Tab | undefined} tab
  */
 async function toggleSite(tab) {
@@ -188,21 +191,13 @@ async function toggleSite(tab) {
   if (!pattern) return;
   if (await chrome.permissions.contains({ origins: [pattern] })) {
     await chrome.permissions.remove({ origins: [pattern] });
-    return;
-  }
-  try {
-    await chrome.permissions.request({ origins: [pattern] });
-  } catch {
-    const action = /** @type {any} */ (chrome.action);
-    if (typeof action.openPopup === 'function') await action.openPopup().catch(() => {});
+  } else {
+    await chrome.action.openPopup?.(); // missing before Chrome 127
   }
 }
 
 chrome.commands.onCommand.addListener((command, tab) => {
-  if (command === 'toggle-site') {
-    const current = tab ? Promise.resolve(tab) : chrome.tabs.query({ active: true, currentWindow: true }).then(([t]) => t);
-    current.then(toggleSite).catch(console.error);
-  }
+  if (command === 'toggle-site') toggleSite(tab).catch(console.error);
 });
 
 // ------------------------------------------------------------------ messages

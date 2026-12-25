@@ -7,7 +7,8 @@ A win rate of 53.1% over 412 games could plausibly be anything from about 48% to
 - Hover a value: `±4.8%`. Switch the tooltip to *Detailed* for the range, a small bar and whether it's clearly above or below 50%.
 - Values too close to call are dimmed, so the ones that really stand out are easy to spot (can be turned off).
 - Hold **Alt** (Option on a Mac) to see the `±` of every value at once.
-- When a site isn't detected, or the stat isn't a win rate (WPA, first-blood rate, a lolalytics-style `+2.1%` change), teach it once and it's found from then on.
+- When a site isn't detected, or the stat isn't a win rate (WPA, first-blood rate), teach it once and it's found from then on.
+- In English and German.
 
 Everything runs in your browser: no network requests, no analytics, no remote code. See [PRIVACY.md](PRIVACY.md).
 
@@ -26,12 +27,12 @@ Chrome 121 or newer, Firefox 140 or newer.
 
 Click the toolbar button on a stats page.
 
-- **Active on *site*** switches the overlay on for that site. The browser asks for permission once; from then on the site is scanned whenever you open it, and again when tables sort, page or update. Switching off removes the permission and everything on the page. Alt+Shift+M does the same from the keyboard.
-- **Scan this page once** marks the current page without switching the site on.
+- **Active on *site*** switches the overlay on for that site. The browser asks for permission once; from then on the site is scanned whenever you open it, and again when tables sort, page or update. Switching off removes the permission and everything on the page. Alt+Shift+M switches a site off, or opens the popup to switch it on.
+- **Scan once** marks the current page without switching the site on.
 - **Teach a value**: see below.
 - **Confidence** (90 / 95 / 99%), **Compare win rates with** (50% by default), **Tooltip** (Simple / Detailed), **Dim values too close to call** and **Hold to show every ±** (Alt / Shift / Ctrl) apply at once to every open page.
 
-The options page (*All rules and options* in the popup) lists your taught rules with Export and Import, and has one more setting: also mark uncertain matches, with a dashed underline.
+The options page (*All rules and options* in the popup) has the rest: any confidence level from 50 to 99.9%, light or dark, the number of decimals, from how many games on a sample counts as big enough, and marking uncertain matches with a dashed underline. *Reset settings* brings back the defaults and can be undone. It also lists your taught rules, with Export and Import.
 
 ### Teaching a value
 
@@ -47,10 +48,10 @@ Rules are stored in your browser and apply before automatic detection. Edit or d
 Each scan runs three strategies, in order. A value claimed by one is skipped by the others.
 
 1. **Your rules.** A taught rule names a row selector and, inside each row, where the value and the game count are. The selectors skip generated class names (CSS-in-JS hashes), so they survive site updates that only restyle.
-2. **Tables.** HTML tables, ARIA grids and "pseudo-tables" (repeated `div` rows with the same structure) are read column by column. The win-rate column is the one whose header is a win-rate word ("Win Rate", "WR", "Siegquote", …) and whose cells are mostly percentages. The count column is the one whose header is a sample word ("Games", "Matches", "Picks", "Spiele", …) and whose cells are mostly whole numbers. Pick rate, ban rate and similar columns are recognised and left alone. Tables without a header row are accepted only when the numbers leave no doubt.
+2. **Tables.** HTML tables, ARIA grids and "pseudo-tables" (repeated `div` rows with the same structure) are read column by column. The win-rate column is the one whose header is a win-rate word ("Win Rate", "WR", "Siegquote", …) and whose cells are mostly percentages. The count column is the one whose header is a sample word ("Games", "Matches", "Picks", "Spiele", …) and whose cells are mostly whole numbers. Pick rate, ban rate and similar columns are recognised and left alone. Tables without a header row are accepted only when the numbers leave no doubt, and then they aren't compared with anything. Where the page shows wins and losses instead of games (`229W 141L`, or W and L columns), they're used if they work out to the shown percentage.
 3. **Nearby text.** Outside tables, a percentage counts when a win-rate label sits right next to it and a count sits next to a sample word, in the same small block: "Win Rate 51.2% · Games 123,456" or "53.4% WR (812 games)". Counts hidden in a `title` or `aria-label` count too.
 
-Numbers are read in the page's language: `51,2 %` and `1.234 Spiele` on German pages, `1.5K` and `2,3 Tsd.` as rounded counts. Discounts, battery levels, progress bars, inputs and editable text are never marked.
+Numbers are read in the page's language: `51,2 %` and `1.234 Spiele` on German pages, `1.5K` and `2,3 Tsd.` as rounded counts. `52.70` or `.583` without a percent sign counts only under a win-rate header. Discounts, battery levels, progress bars, inputs and editable text are never marked.
 
 Only the parts of the page that change are scanned again, and that work is split into short slices, so sorting a 2,000-row table doesn't freeze the page.
 
@@ -60,7 +61,9 @@ Only the parts of the page that change are scanned again, and that work is split
 - **Changes** around 0 (a win-rate change against the average, WPA): a normal interval with the variance of a rate near 50% plus the change.
 - **Verdict:** the value is *above* or *below* the comparison when the whole interval is on one side; otherwise it's too close to call.
 
-With fewer than 100 games the detailed tooltip says *Small sample*; with fewer than 30, *Very small sample*.
+With fewer than 100 games (you can change that) the detailed tooltip says *Small sample*; with fewer than 30, *Very small sample*.
+
+Only values the page calls a win rate are compared with 50%. WPA, win probability and similar stats are never marked on their own; teach them, and they're compared with 0 or with nothing.
 
 ## Limitations
 
@@ -82,7 +85,7 @@ npm run icons          # redraws icons/ from scripts/make-icons.js
 npm run playground     # serves tests/playground.html on http://localhost:8080
 ```
 
-To try it by hand: run `npm run playground`, open http://localhost:8080/tests/playground.html, click the extension's toolbar button and press "Scan this page once". The steps to check by hand before a release are in [docs/manual-test-checklist.md](docs/manual-test-checklist.md); the full specification and the decisions made along the way are in [docs/SPEC.md](docs/SPEC.md).
+To try it by hand: run `npm run playground`, open http://localhost:8080/tests/playground.html, click the extension's toolbar button and press "Scan once". The steps to check by hand before a release are in [docs/manual-test-checklist.md](docs/manual-test-checklist.md); the full specification and the decisions made along the way are in [docs/SPEC.md](docs/SPEC.md). How to submit a release to the stores is in [docs/store/SUBMIT.md](docs/store/SUBMIT.md).
 
 The code is plain JavaScript with JSDoc types, checked by TypeScript (`// @ts-check` in every file). Content scripts are classic scripts that attach to `globalThis.MarginOverlay`, in the order given by `shared/content-files.js`; the same files are `require()`d by the Node tests.
 

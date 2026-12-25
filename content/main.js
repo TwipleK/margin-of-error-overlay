@@ -12,7 +12,7 @@
 
   const overlay = MarginOverlay;
   // The background checks this before injecting, but a registered script and a
-  // "Scan this page once" could still race. The first one wins.
+  // "Scan once" could still race. The first one wins.
   if (overlay.started) return;
   overlay.started = true;
 
@@ -59,7 +59,9 @@
   }
 
   let settings = await overlay.settings.loadSettings();
-  let rules = await loadPageRules();
+  let allRules = await overlay.rules.loadRules();
+  /** The page the last full scan was for: many sites change the address without loading a new page. */
+  let scannedPath = '';
   const environment = await requestEnvironment();
 
   /** @type {import('./annotate.js').ScanStatus} */
@@ -79,9 +81,9 @@
     return { highlightDecoration: true };
   }
 
-  /** @returns {Promise<Rule[]>} */
-  async function loadPageRules() {
-    return overlay.rules.rulesForLocation(await overlay.rules.loadRules(), location);
+  /** @returns {Rule[]}  The rules for the page's current address. */
+  function pageRules() {
+    return overlay.rules.rulesForLocation(allRules, location);
   }
 
   /** Bumped by every scan, so a partial scan that yielded knows when a newer one replaced it. */
@@ -102,7 +104,10 @@
       stop();
       return status;
     }
-    const candidates = overlay.detect.detectCandidates(document.body, { settings, rules });
+    // While a site swaps its whole <body>, there may be none for a moment.
+    if (!document.body) return status;
+    scannedPath = location.pathname;
+    const candidates = overlay.detect.detectCandidates(document.body, { settings, rules: pageRules() });
     report(overlay.annotate.replaceAll(candidates));
     return status;
   }
@@ -148,7 +153,8 @@
    */
   async function scanChanges() {
     clearTimers();
-    const parts = changedParts(changed);
+    // On another page of the site other rules apply, so everything is looked at again.
+    const parts = location.pathname === scannedPath ? changedParts(changed) : null;
     changed.clear();
     if (!parts) {
       await scan();
@@ -169,7 +175,7 @@
         if (mine !== generation) return; // a newer scan took over
         sliceStart = performance.now();
       }
-      if (part.isConnected) candidates.push(...overlay.detect.detectCandidates(part, { settings, rules }));
+      if (part.isConnected) candidates.push(...overlay.detect.detectCandidates(part, { settings, rules: pageRules() }));
     }
     report(overlay.annotate.replaceWithin(parts, candidates));
   }
@@ -201,10 +207,23 @@
 
   let changedWhileHidden = false;
   const observer = new MutationObserver((records) => {
-    for (const record of records) changed.add(record.target);
+    const relevant = records.filter((record) => !isOwnOrInvisible(record));
+    if (relevant.length === 0) return;
+    for (const record of relevant) changed.add(record.target);
     if (document.hidden) changedWhileHidden = true;
     else scheduleScan();
   });
+
+  /**
+   * Changes in <head>, and our own overlay being added or removed, show no new numbers.
+   * @param {MutationRecord} record
+   * @returns {boolean}
+   */
+  function isOwnOrInvisible(record) {
+    if (document.head?.contains(record.target)) return true;
+    const moved = [...record.addedNodes, ...record.removedNodes];
+    return record.target === document.documentElement && moved.every((node) => node instanceof Element && overlay.overlay.isOverlayElement(node));
+  }
 
   function onVisibilityChange() {
     if (!document.hidden && changedWhileHidden) {
@@ -223,7 +242,7 @@
   });
 
   const stopWatchingRules = overlay.rules.onRulesChanged(async () => {
-    rules = await loadPageRules();
+    allRules = await overlay.rules.loadRules();
     scan();
   });
 
@@ -273,7 +292,8 @@
   chrome.runtime.onMessage.addListener(onMessage);
   overlay.annotate.init({ settings, environment });
   await scan();
-  observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+  // <html> rather than <body>: some sites replace the whole <body> when you follow a link.
+  observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
   document.addEventListener('visibilitychange', onVisibilityChange);
   overlay.peek.start(() => settings);
 })();

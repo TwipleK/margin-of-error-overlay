@@ -24,6 +24,8 @@
 (function (root) {
   'use strict';
 
+  const { t } = typeof module !== 'undefined' && module.exports ? require('./i18n.js') : /** @type {any} */ (root).MarginOverlay.i18n;
+
   const STORAGE_KEY = 'rules';
   const SCHEMA_VERSION = 1;
   const RULE_VERSION = 1;
@@ -147,24 +149,24 @@
   // ---------------------------------------------------------------- describing
 
   /**
-   * How a rule's comparison reads in lists: "compared with 0", "no comparison".
+   * What a rule compares its values with, for lists: "50%", "0", "Nothing".
    * @param {Metric} metric
    * @returns {string}
    */
   function describeReference(metric) {
-    if (metric.reference === null) return 'no comparison';
+    if (metric.reference === null) return t('nothing');
     const value = metric.scale === 'percent' ? metric.reference * 100 : metric.reference;
     const rounded = Math.round(value * 1000) / 1000;
     const unit = metric.scale === 'percent' && metric.valueType === 'rate' ? '%' : '';
-    return `compared with ${rounded}${unit}`;
+    return `${rounded}${unit}`;
   }
 
   /**
    * @param {Rule} rule
-   * @returns {string}  "Whole site" or the path pattern.
+   * @returns {string}  "Whole site" (translated) or the path pattern.
    */
   function describeScope(rule) {
-    return rule.pathPattern === WHOLE_SITE ? 'Whole site' : rule.pathPattern;
+    return rule.pathPattern === WHOLE_SITE ? t('wholeSite') : rule.pathPattern;
   }
 
   // ---------------------------------------------------------------- export / import
@@ -187,10 +189,10 @@
     try {
       data = JSON.parse(json);
     } catch {
-      throw new Error("This file isn't valid JSON.");
+      throw new Error(t('notJson'));
     }
     const list = Array.isArray(data) ? data : data?.rules;
-    if (!Array.isArray(list)) throw new Error("This file doesn't contain rules.");
+    if (!Array.isArray(list)) throw new Error(t('noRulesInFile'));
     const rules = migrateRules(list);
     return { rules, dropped: list.length - rules.length };
   }

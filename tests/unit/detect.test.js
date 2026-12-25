@@ -23,6 +23,7 @@ const DETECTION_FILES = [
   'content/detect/tables.js',
   'content/detect/proximity.js',
   'content/detect/index.js',
+  'content/teach.js',
 ];
 const sources = DETECTION_FILES.map((file) => fs.readFileSync(path.join(ROOT, file), 'utf8'));
 
@@ -288,4 +289,192 @@ test('rules come first: a taught metric replaces the automatic one for the same 
 test('a damaged selector in an imported rule finds nothing instead of throwing', () => {
   const rule = { ...teachRule('11-wpa.html', '#wpa tbody tr td:nth-child(2)', '#wpa tbody tr td:nth-child(3)', WPA), rowSelector: 'tr[[' };
   assert.deepEqual(detect('11-wpa.html', {}, [rule]).summary, []);
+});
+
+// ---------------------------------------------------------------- structures found on real sites
+
+test('13. a rank column is never read as the game count', () => {
+  assert.deepEqual(detect('13-rank-column.html', { showLowConfidence: true }).summary, []);
+});
+
+test('14. win rates without "%": tables, and strips of cards with the labels on the left', () => {
+  const { summary, candidates } = detect('14-bare-numbers.html');
+  assert.deepEqual(
+    summary.map((s) => [s.raw, s.n]),
+    [
+      ['52.70', 204883],
+      ['50', 249199],
+      ['47.99', 323591],
+      ['52.65', 12814],
+      ['54.30', 11562],
+      ['49.03', 9],
+    ]
+  );
+  assert.ok(candidates.every((c) => c.metric.reference === 0.5 && c.metric.scale === 'percent'));
+});
+
+test('15. a header with fewer cells is matched from the right, and the first row counts too', () => {
+  const { summary } = detect('15-uneven-header.html');
+  assert.deepEqual(
+    summary.map((s) => [s.raw, s.n]),
+    [
+      ['55.1%', 4052],
+      ['53.4%', 2557],
+      ['52.9%', 3276],
+      ['52.8%', 1721],
+    ]
+  );
+});
+
+test('16. wins and losses give the game count when they match the shown percentage', () => {
+  const { summary, candidates } = detect('16-records.html');
+  assert.deepEqual(
+    summary.map((s) => [s.raw, s.n]),
+    [
+      ['.780', 82],
+      ['.610', 82],
+      ['.305', 82],
+      ['52.29%', 13176],
+      ['47.04%', 9316],
+      ['50.49%', 8193],
+      ['61.9%', 370],
+    ]
+  );
+  assert.equal(candidates[0].metric.scale, 'fraction');
+  assert.equal(candidates[0].metric.reference, 0.5);
+});
+
+test('17. first-blood rates, win probability, WPA and averages are left alone', () => {
+  assert.deepEqual(detect('17-not-win-rates.html', { showLowConfidence: true }).summary, []);
+});
+
+test('18. tiles: the win rate and its change use the games tile, the average does not', () => {
+  const { summary, candidates } = detect('18-tiles.html');
+  const found = Object.fromEntries(candidates.map((c) => [c.token.raw, c]));
+  assert.deepEqual(Object.keys(found).sort(), ['1.58%', '50.21%', '51.86%', '52.98%']);
+  assert.equal(found['52.98%'].n, 324012);
+  assert.equal(found['1.58%'].n, 324012);
+  assert.deepEqual(plain(found['1.58%'].metric), { name: 'Win rate \u0394', valueType: 'change', reference: 0, scale: 'percent' });
+  assert.deepEqual(summary.filter((s) => s.table === 'shared').map((s) => [s.raw, s.n]), [['51.86%', 2038], ['50.21%', 958]]);
+});
+
+test('9. percentages without any header are not called win rates, so nothing is compared with 50%', () => {
+  const { candidates } = detect('09-headerless.html');
+  assert.ok(candidates.length > 0 && candidates.every((c) => c.metric.reference === null && c.metric.name === 'Rate'));
+});
+
+test('no automatic match on any fixture compares something with 50% unless a win rate is named or proven', () => {
+  const names = fs.readdirSync(path.join(ROOT, 'tests', 'fixtures')).filter((name) => /^\d\d-/.test(name));
+  for (const name of names) {
+    for (const { metric } of detect(name, { showLowConfidence: true }).candidates) {
+      if (metric.name === 'Win rate') assert.equal(metric.valueType, 'rate', name);
+      else assert.notEqual(metric.reference, 0.5, `${name}: ${metric.name}`);
+    }
+  }
+});
+
+test('teach mode only suggests 50% for win rates, never for WPA or an unlabelled small number', () => {
+  const { api } = load('19-wpa-cards.html');
+  /** @param {string[]} values */
+  const pairs = (values) => /** @type {any} */ (values.map((value) => ({ token: api.parse.parseMetricValue(value) })));
+  /** @param {string[]} values @param {string} label */
+  const guess = (values, label) => plain(api.teach.guessMetric(pairs(values), label));
+  const change = { valueType: 'change', reference: '0', scale: 'percent' };
+  assert.deepEqual(guess(['+0.10', '-1.33'], ''), change);
+  assert.deepEqual(guess(['0.8', '1.2'], 'WPA'), change, 'the name decides when no sign is shown');
+  assert.deepEqual(guess(['0.8', '1.2'], ''), { valueType: 'rate', reference: 'none', scale: 'percent' });
+  assert.deepEqual(guess(['12.1%', '8.4%'], 'Pick Rate'), { valueType: 'rate', reference: 'none', scale: 'percent' });
+  assert.deepEqual(guess(['52.1%', '48.4%'], ''), { valueType: 'rate', reference: '50', scale: 'percent' });
+  assert.deepEqual(guess(['0.523', '0.481'], 'Win Rate'), { valueType: 'rate', reference: '50', scale: 'fraction' });
+});
+
+/**
+ * What is found in a small piece of HTML, as "value/games", and nothing compared with 50% by mistake.
+ * @param {string} body
+ * @returns {string[]}
+ */
+function pairsIn(body) {
+  const dom = new JSDOM(`<!doctype html><html lang="en"><body>${body}</body></html>`, { runScripts: 'outside-only', url: 'http://localhost/' });
+  for (const source of sources) dom.window.eval(source);
+  const api = /** @type {MarginOverlayNamespace} */ (/** @type {any} */ (dom.window).MarginOverlay);
+  return plain(api.detect.detectCandidates(dom.window.document.body, { settings: DEFAULT_SETTINGS, rules: [] }).map((c) => `${c.token.raw}/${c.n}`));
+}
+
+/**
+ * @param {string[] | string} header  Column names, or the rows of a <thead>.
+ * @param {string[][]} rows
+ */
+function tableOf(header, rows) {
+  const head = typeof header === 'string' ? header : `<tr>${header.map((name) => (name.startsWith('<th') ? name : `<th>${name}</th>`)).join('')}</tr>`;
+  return `<table><thead>${head}</thead><tbody>${rows.map((row) => `<tr>${row.map((cell) => `<td>${cell}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+}
+
+test('several win-rate columns each get their own games', () => {
+  const rows = [['Ahri', '51.8%', '1,024', '55.0%', '80'], ['Zed', '49.1%', '2,310', '47.2%', '95'], ['Lux', '50.6%', '3,900', '52.2%', '60']];
+  const expected = ['51.8%/1024', '49.1%/2310', '50.6%/3900', '55.0%/80', '47.2%/95', '52.2%/60'].sort();
+  assert.deepEqual(pairsIn(tableOf(['Champion', 'Win Rate', 'Games', 'Win Rate', 'Games'], rows)).sort(), expected);
+  const grouped = '<tr><th rowspan="2">Champion</th><th colspan="2">Blue</th><th colspan="2">Red</th></tr><tr><th>WR</th><th>Games</th><th>WR</th><th>Games</th></tr>';
+  assert.deepEqual(pairsIn(tableOf(grouped, rows)).sort(), expected);
+  const gamesFirst = rows.map(([name, a, b, c, d]) => [name, b, a, d, c]);
+  assert.deepEqual(pairsIn(tableOf(['Champion', 'Games', 'Win Rate', 'Games', 'Win Rate'], gamesFirst)).sort(), expected);
+});
+
+test('columns that count something else are never the games', () => {
+  const rows = (/** @type {string[]} */ last) => last.map((cell, i) => [`C${i}`, ['412', '231', '90'][i], ['51.8%', '49.8%', '55.8%'][i], cell]);
+  const expected = ['51.8%/412', '49.8%/231', '55.8%/90'];
+  assert.deepEqual(pairsIn(tableOf(['Champion', 'Games', 'Win rate', 'Last played'], rows(['3 days ago', '5 days ago', '12 days ago']))), expected);
+  assert.deepEqual(pairsIn(tableOf(['Champion', 'Games', 'Win rate', 'Hours played'], rows(['30', '5', '12']))), expected);
+  assert.deepEqual(pairsIn(tableOf(['Champion', 'Rank', 'Win rate', 'Ban count'], rows(['300', '513', '1200']))), []);
+  assert.deepEqual(
+    pairsIn(tableOf(['Team', 'W', 'L', 'Win%', 'Last 10 games'], [['A', '50', '32', '.610', '7-3'], ['B', '41', '41', '.500', '5-5'], ['C', '30', '52', '.366', '2-8']])),
+    ['.610/82', '.500/82', '.366/82']
+  );
+});
+
+test('estimates and effects are never treated as win rates', () => {
+  const headers = [
+    'WPA', 'cWPA', 'Win Rate Added', 'Win% Added', 'Win Impact', 'Impact on Win Rate', 'Win Contribution', 'Win Rate vs Avg', 'Win% above expected',
+    'Expected Win %', 'Predicted Win Rate', 'Win Expectancy', 'Win Odds', '<th title="Win Probability Added">Win %</th>', '<th aria-label="WPA">WR+</th>',
+  ];
+  for (const header of headers) {
+    assert.deepEqual(pairsIn(tableOf(['Rune', header, 'Games'], [['A', '1.8%', '300'], ['B', '48.8%', '513'], ['C', '52.3%', '1200']])), [], header);
+  }
+  for (const card of ['Expected win rate 61% · 40 games', 'Win expectancy 61% · 40 games', 'Win rate added 1.8% · 400 games']) {
+    assert.deepEqual(pairsIn(`<div>${card}</div>`), [], card);
+  }
+});
+
+test('two percentages in one cell are left alone, whichever comes first', () => {
+  assert.deepEqual(pairsIn(tableOf(['Champion', 'Pick / Win', 'Games'], [['A', '12.1% / 51.8%', '300'], ['B', '9.2% / 49.8%', '513'], ['C', '8.8% / 55.8%', '1200']])), []);
+});
+
+test('cards: the count is the one that belongs to the word', () => {
+  /** @type {[string, string[]][]} */
+  const cards = [
+    ['Win rate 52.1% <b>320 games</b> <i>14 kills</i>', ['52.1%/320']],
+    ['Win rate 53.1% · Played 3 hours ago', []],
+    ['<i>Level 18</i> <b>320 games</b> 52.1% win rate', []], // could be 18,320
+    ['Last 20 games · Win rate 61% · 412 games', ['61%/412']],
+    ['Best of 3 matches · Win rate 61%', []],
+    ['Win rate 61% · 412 matches · 20 games lost', ['61%/412']],
+    ['Win rate 61% · Games: 412', ['61%/412']],
+    ["Win rate 61% · 1'234 games", ['61%/1234']],
+    ['Win rate 61% · 1 234 games', []],
+    ['<p>Win rate as blue 52%</p><p>Win rate as red 48%</p><p>Blue games 100</p><p>Red games 300</p>', []],
+  ];
+  for (const [card, expected] of cards) assert.deepEqual(pairsIn(`<div>${card}</div>`), expected, card);
+});
+
+test('teach mode reads the header right above the column, also under a group', () => {
+  const dom = new JSDOM(
+    `<!doctype html><html lang="en"><body>${tableOf(
+      '<tr><th rowspan="2">Rune</th><th colspan="2">Impact</th><th rowspan="2">Win rate</th><th rowspan="2">Picks</th></tr><tr><th>GPA</th><th>WPA</th></tr>',
+      [['A', '1.1', '0.8', '51%', '300'], ['B', '1.2', '1.4', '52%', '400']]
+    )}</body></html>`,
+    { runScripts: 'outside-only', url: 'http://localhost/' }
+  );
+  for (const source of sources) dom.window.eval(source);
+  const api = /** @type {MarginOverlayNamespace} */ (/** @type {any} */ (dom.window).MarginOverlay);
+  const cell = /** @type {Element} */ (dom.window.document.querySelector('tbody td:nth-child(3)'));
+  assert.equal(api.teach.labelFor(cell), 'Impact WPA');
 });

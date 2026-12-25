@@ -47,8 +47,30 @@ test('generated class names are unstable', () => {
   assert.deepEqual(keywords.stableClassNames(['row', 'css-1x9z2k', 'odd']), ['odd', 'row']);
 });
 
+test('change detection for teach mode defaults', () => {
+  for (const label of ['WPA', 'wpa', 'WR Delta', 'Δ Win Rate', 'Win probability added', 'Win Rate Added', 'Impact on win rate']) assert.ok(keywords.looksLikeChange(label), label);
+  for (const label of ['Win Rate', 'Pick Rate', '']) assert.ok(!keywords.looksLikeChange(label), label);
+});
+
 test('win rate detection for teach mode defaults', () => {
   assert.equal(keywords.looksLikeWinRate('Win Rate'), true);
   assert.equal(keywords.looksLikeWinRate('WPA'), false);
+  assert.equal(keywords.looksLikeWinRate('Win Rate Added'), false);
   assert.equal(keywords.looksLikeWinRate('First Blood %'), false);
+});
+
+test('stats of a model are excluded, changes and wins or losses are told apart', () => {
+  for (const header of ['WPA', 'Win Probability Added', 'Win probability', 'Win Shares', 'Siegwahrscheinlichkeit']) {
+    assert.ok(keywords.classifyLabel(header).excluded, header);
+    assert.equal(keywords.looksLikeWinRate(header), false, header);
+  }
+  assert.ok(keywords.classifyLabel('WR Delta').change);
+  assert.ok(keywords.classifyLabel('Δ Win Rate').change);
+  assert.equal(keywords.classifyLabel('Win Rate').change, false);
+  assert.ok(keywords.classifyLabel('W').wins && keywords.classifyLabel('L').losses);
+  assert.equal(keywords.classifyLabel('Games behind').sample, 0);
+  assert.equal(keywords.classifyHeader('#', 'Rank').sample, 0);
+  assert.ok(keywords.classifyHeader('#', '').sample > 0);
+  assert.ok(keywords.classifyHeader('', 'Win rate').winRate > 0, 'icon-only header');
+  assert.equal(keywords.classifyHeader('Win rate', 'Share of games won in this rank').excluded, false, 'an explanation does not change the header');
 });

@@ -169,3 +169,20 @@ test('decimal separator from the page language', () => {
   assert.equal(parse.decimalSeparatorFor(undefined), '');
   assert.equal(parse.decimalSeparatorFor('not a language!'), '');
 });
+
+test('rates without a leading zero or a percent sign', () => {
+  assert.equal(parse.parsePlainRate('.583', { lang: 'en' })?.value, 0.583);
+  assert.equal(parse.parsePlainRate('52.70 +1.38', { lang: 'en' })?.value, 52.7);
+  assert.equal(parse.parsePlainRate('−1.4', { lang: 'en' })?.value, -1.4);
+  assert.equal(parse.parsePlainRate('1,234', { lang: 'en' }), null);
+  assert.equal(parse.findNumbers('v1.583 a.583').length, 0);
+});
+
+test('win–loss records', () => {
+  assert.deepEqual(parse.parseRecord('229W · 141L'), { wins: 229, losses: 141, ties: 0 });
+  assert.deepEqual(parse.parseRecord('1,229 wins, 1,141 losses'), { wins: 1229, losses: 1141, ties: 0 });
+  assert.deepEqual(parse.parseRecord('12S 8N', { lang: 'de' }), { wins: 12, losses: 8, ties: 0 });
+  assert.equal(parse.parseRecord('50 swings 3 lanes'), null);
+  assert.deepEqual(parse.parseScore('6890 - 5977 - 309'), { wins: 6890, losses: 5977, ties: 309 });
+  assert.equal(parse.parseScore('won 3 - 2'), null);
+});

@@ -141,7 +141,7 @@ Covers random noise only, not bias …
 About 320px wide, same visual language as the tooltip, and follows `prefers-color-scheme`.
 
 - Header: extension name + current hostname.
-- Main control: a big switch "Active on lolalytics.com". If permission is missing, the switch requests it. Under it, a secondary button "Scan this page once" (uses `activeTab`, no lasting permission).
+- Main control: a big switch "Active on lolalytics.com". If permission is missing, the switch requests it. Under it, a secondary button "Scan once" (uses `activeTab`, no lasting permission).
 - Status line: "132 values found · 118 from tables · 14 from your rule". Or, when nothing is found: "No win rates found here. Teach this site →".
 - Teach this site button.
 - Settings section: confidence level (90/95/99 segmented control), reference for automatically detected win rates (50% / custom; taught rules keep their own), dim inconclusive, honesty line, peek key, show low-confidence matches (debug).
@@ -212,7 +212,7 @@ PRIVACY.md
 - `"permissions": ["storage", "activeTab", "scripting"]`
 - `"optional_host_permissions": ["*://*/*"]`. No host permissions at install, so there is no scary install warning.
 - `"background": { "service_worker": "background.js", "scripts": ["background.js"] }`. Chrome uses `service_worker` and Firefox uses `scripts`.
-- `"browser_specific_settings": { "gecko": { "id": "margin-of-error-overlay@clemens.dev", "strict_min_version": "<lowest version that supports everything used>" } }`
+- `"browser_specific_settings": { "gecko": { "id": "margin-of-error-overlay@twiplek.github.io", "strict_min_version": "<lowest version that supports everything used>" } }`
 - `"action"` with popup, `"options_ui"`, icons, and a `"commands"` entry for toggling the current site.
 - No `web_accessible_resources` (avoids fingerprinting).
 
@@ -220,7 +220,7 @@ PRIVACY.md
 
 - "Active on this site": the popup calls `chrome.permissions.request({ origins: [origin + "/*"] })` inside the click handler (a user gesture is required). The background listens to `chrome.permissions.onAdded` / `onRemoved` and is the single place that calls `chrome.scripting.registerContentScripts` / `unregisterContentScripts` (id `moe-<origin>`, the ordered file list, `runAt: "document_idle"`). It also injects into already-open tabs of that origin. Doing this in the background matters because Firefox may close the popup while the permission prompt is open.
 - On `runtime.onStartup` and `onInstalled`, re-sync the registrations with the granted origins (`chrome.permissions.getAll`). Don't rely on `persistAcrossSessions` behaving the same in both browsers.
-- "Scan this page once": `chrome.scripting.executeScript` + `insertCSS` on the active tab via `activeTab`. No lasting permission.
+- "Scan once": `chrome.scripting.executeScript` + `insertCSS` on the active tab via `activeTab`. No lasting permission.
 - Guard against double injection (`if (globalThis.MarginOverlay?.started) return;`).
 
 ### Storage
@@ -263,7 +263,7 @@ PRIVACY.md
 
 0. GitHub repo: `git init` on `main`, `.gitignore`, LICENSE, README stub, `package.json`; create the GitHub repo and push the first commit.
 1. Skeleton: manifest, folder layout, namespace, `stats.js` + `parse.js` with full unit tests, icons, README stub. The extension loads in Chrome and Firefox without errors.
-2. Detection + tooltip: table strategy, annotate (Highlight API + fallback), tooltip with interval bar and theming, noise filter. Works on `playground.html` via "Scan this page once".
+2. Detection + tooltip: table strategy, annotate (Highlight API + fallback), tooltip with interval bar and theming, noise filter. Works on `playground.html` via "Scan once".
 3. Per-site activation: popup, permissions flow, background registration sync, MutationObserver re-scans, toolbar badge, live settings.
 4. Proximity strategy, dimming, peek mode, delta values, locale formatting.
 5. Teach mode + rules: the three-step picker with the metric form (any metric, own reference or none), popup rule list with edit, options page, export/import.
@@ -287,7 +287,7 @@ These came from checking the spec against current MDN and Chrome docs, and from 
 - Desktop Firefox only (no `gecko_android`), because hover and the peek key need a mouse and keyboard.
 
 ### Behaviour
-- The toggle shortcut is `Alt+Shift+M` (`Ctrl+Shift+M` is taken in both browsers). Turning a site off always works. Turning it on calls `permissions.request()` straight away, which Firefox allows from a shortcut. If Chrome refuses, the extension opens the popup (`action.openPopup()`, Chrome 127+) so the user can flip the switch there.
+- The toggle shortcut is `Alt+Shift+M` (`Ctrl+Shift+M` is taken in both browsers). Turning a site off always works. Turning it on opens the popup (`action.openPopup()`, Chrome 127+), where the user flips the switch. (Changed for 1.0.0, see the end of this file.)
 - "Games needed" at ±0.5 is decided per metric: if every matched value of that rule or column on the page is within ±2, the target is ±0.5 and the line shows only when the margin is above 0.5. Otherwise the target is ±1.
 - Elements get `data-moe-verdict` as well as `data-moe`, because the dim rule needs it.
 - The page stylesheet is a constructed sheet in `document.adoptedStyleSheets`, so no node goes into the page. (The `<style>` fallback planned here was dropped in milestone 2, see the implementation notes below.)
@@ -327,7 +327,7 @@ Found while testing in real browsers; no behaviour from the spec changed.
 - **Underline colour is plain `currentColor`.** Chrome resolves `color-mix(currentColor …)` inside `::highlight()` against the root element, which made the dots invisible on dark sections of a light page.
 - **Hover:** moving from one value straight to the next switches the tooltip at once (no second 150 ms wait), and the 80 ms hide timer is not re-armed by every pointer move.
 - **The list of content scripts** lives in `shared/content-files.js`, shared by the background (and milestone 3's registered scripts) and the browser tests.
-- **Browser tests** click the real toolbar button and the popup's "Scan this page once": in Chrome through puppeteer's `triggerAction`, in Firefox through its browser action and a frame script in the popup. Older Firefox (145) ignores the privileged-access option the Firefox helper needs, so its test loads a copy of the extension that runs the content scripts on `http://localhost` by itself.
+- **Browser tests** click the real toolbar button and the popup's "Scan once": in Chrome through puppeteer's `triggerAction`, in Firefox through its browser action and a frame script in the popup. Older Firefox (145) ignores the privileged-access option the Firefox helper needs, so its test loads a copy of the extension that runs the content scripts on `http://localhost` by itself.
 
 ## Agreed decisions for milestone 3 (2026-12-16)
 
@@ -335,12 +335,12 @@ Approved with the popup mockup:
 
 - Settings are always visible in the popup, under the site switch.
 - The status line is only "132 values found" (or "No win rates found on this page."). From milestone 5 it adds how many came from taught rules, only when any did.
-- "Scan this page once" shows only while the site is off.
+- "Scan once" shows only while the site is off.
 - The header shows only the extension name; the host name is in "Active on lolalytics.com".
 - "Show low-confidence matches" lives on the options page, not in the popup.
 - The win-rate reference is a plain number field (default 50 %).
 - The dim setting is labelled "Dim values too close to call".
-- Toolbar badge: the count when above 0, "999+" above 999, neutral grey. It also shows after "Scan this page once" and clears when the tab loads a new page.
+- Toolbar badge: the count when above 0, "999+" above 999, neutral grey. It also shows after "Scan once" and clears when the tab loads a new page.
 - Switching a site off removes every mark from its open tabs at once, without a reload.
 
 Implementation notes:
@@ -358,7 +358,7 @@ Implementation notes:
 
 ## Implementation notes from milestone 5 (2026-12-16)
 
-- **Starting teach mode:** the popup's "Teach a value" button works on any page, including sites that are off, through activeTab (like "Scan this page once"). The popup closes, because the next click goes to the page.
+- **Starting teach mode:** the popup's "Teach a value" button works on any page, including sites that are off, through activeTab (like "Scan once"). The popup closes, because the next click goes to the page.
 - **Teach panel:** sits at the bottom of the window, since the top of a stats page is usually the header people need. It has three steps:
   1. Click the value.
   2. Click its count.
@@ -375,3 +375,67 @@ Implementation notes:
 - **Fixed during profiling:** a `%` inside a `<script>` led the card search up to `<body>`, which made scans quadratic (400 rows took 2 s). Invisible text is now skipped, and blocks of 300+ characters are not treated as cards.
 - **Extension reloads and updates:** a new copy of the content scripts fires `margin-of-error-overlay:replaced` on the document before it starts. An older copy whose connection to the extension is gone (`chrome.runtime.id` unset) removes its highlights, style sheet, attributes and overlay. The same check runs before every scan.
 - **Packaging:** `npm run package` writes `dist/margin-of-error-overlay-{chrome,firefox}-<version>.zip` with Node's zlib only. Each zip contains the runtime files only and a manifest without the other browser's keys. Timestamps are fixed, so the same sources always give the same bytes.
+
+## Decisions and notes for 1.0.0 (2026-12-25)
+
+### Detection, after testing on real pages
+
+Pages from lolalytics, op.gg, coachless.gg, aoestats, limitlesstcg, 17lands, MetaTFT, Wikipedia (sports and elections), Steam and wetter.com were saved and checked. Everything below is general; there are still no rules for single sites.
+
+- **Ranks are not games.** "#" means "number of games" only if the column doesn't count 1, 2, 3 … and isn't labelled as a rank for screen readers. On a page without game counts nothing is marked.
+- **Values without "%"** are read when the header says win rate: `52.70`, or `.583` in sports tables. Without such a header they are left alone.
+- **Headers in other places:** a header may stand outside the rows' container, beside them (a strip of cards with the labels on the left), or have fewer cells than the rows. Then columns are matched from the right, and only if each cell holds a single number.
+- **Wins and losses** ("229W · 141L", W and L columns, "6890 - 5977 - 309") give the number of games if they work out to the shown percentage. They win over a vague "Count" header, which may count decks or players.
+- **"≥ 100 picks" is a filter, not a count.** "Average win rate" has no count of its own on the page. Neither is used.
+- **Nothing is compared with 50% unless the page calls it a win rate.** WPA, win probability, win shares and first-blood rates are never marked automatically, and neither are effects and forecasts such as "Win Rate Added", "Win Rate vs Avg" or "Expected Win %". A header's tooltip counts too: "Win %" with the title "Win Probability Added" is a WPA. A percentage column without any header is called "Rate" and has no comparison. "WR Delta" is a change, compared with 0.
+- **Several win-rate columns** each get their own games: those under the same group header, or on the side where the first win rate has them.
+- **Rather nothing than a wrong number.** Not marked: two percentages in one cell ("12.1% / 51.8%"), counts written with a plain space ("1 234", which could be two numbers), and blocks with two win rates and two game counts. "Last played", "Hours played", "Last 10 games" and "20 games lost" are never the number of games.
+- **Pages that change without loading:** the rules of the current address are used after every change, and a replaced `<body>` is scanned again.
+- **Left to Teach a value on purpose:** pages that never name the value, such as lolalytics' counters ("46.15% VS … 130 Games"), its core-build icons and coachless' WPA tables.
+
+### Settings
+
+- The popup keeps the everyday settings. The options page got the rest: any confidence level from 50 to 99.9%, theme (auto / light / dark), decimals (auto / 0 / 1 / 2), the sample warning limit (default 100 games, 0 turns it off) and *Reset settings*.
+- Reset has an *Undo* instead of a question, and never touches taught rules.
+- A confidence level set on the options page appears as a fourth button in the popup.
+- z comes from Acklam's approximation of the normal distribution instead of a table of three rounded values. 95% stays 1.96.
+- A margin is never shown as `±0.0%`; it gets another decimal instead.
+- "Theme" covers the tooltip, the peek badges, the teach panel and the extension's own pages. *Auto* follows the page for the tooltip and the system for the extension's pages.
+
+### First run
+
+- Installing opens `welcome/welcome.html` once. Updates don't. It explains the idea with a small table that runs the real content scripts, then lists how to switch a site on.
+
+### Languages
+
+- English and German, chosen by the browser's language, through `_locales` and `shared/i18n.js`. Numbers in tooltips still follow the language of the page.
+- `tests/unit/i18n.test.js` checks that both languages have the same texts and that none is missing or unused.
+
+### Shortcut
+
+- Alt+Shift+M can't switch a site on by itself. Chrome doesn't allow the permission prompt from a shortcut. Firefox 162 looks for the prompt's window in the hidden background page and fails. So the shortcut switches a site off directly and opens the popup to switch it on, the same in both browsers.
+
+### Teach mode
+
+- A click picks one number. If the value sits right above its games (WPA cards on coachless.gg), the picked element no longer grows to include both.
+- Without a label on the page, the suggested name and comparison follow the numbers: signed values are a change around 0, values around 50 a win rate, everything else is compared with nothing. A value called WPA is always a change around 0, never compared with 50%.
+- A rule stays within the block it was taught in (cards with the same parents). The same card elsewhere on the page can hold different numbers, so each block is taught once.
+
+### Peek mode and Alt
+
+Found in a real Firefox window; headless browsers don't show either:
+
+- Alt and the mouse wheel mean "back" and "forward" in Firefox. While peeking, the wheel scrolls the page instead.
+- Letting go of Alt opens Firefox's menu bar. After a peek it doesn't; a short tap (under 250 ms) still does.
+
+### Firefox add-on ID
+
+`margin-of-error-overlay@twiplek.github.io`, which belongs to the GitHub account of the project. It replaces an ID with a domain the author doesn't own. Never change it after the first submission.
+
+### Clickable rows
+
+Sites put a transparent link or button over a whole row, and sometimes take the mouse away from the text below (`pointer-events: none`). Tooltip and teach mode therefore look for the number at the mouse position, not only at the element the mouse meets. Something solid in between (a menu, a cookie banner) ends the search, and peek mode draws no badge there. The site's own clicks aren't touched.
+
+### Icon
+
+- `icon-128.png` has 16 px of clear space on each side, as the Chrome Web Store asks. The smaller ones fill their square.

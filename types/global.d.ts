@@ -3,6 +3,7 @@
 
 type NumberToken = import('../content/parse.js').NumberToken;
 type Metric = import('../content/stats.js').Metric;
+type Scale = import('../content/stats.js').Scale;
 type Analysis = import('../content/stats.js').Analysis;
 type ConfidenceLevel = import('../content/stats.js').ConfidenceLevel;
 type Settings = import('../shared/settings.js').Settings;
@@ -22,6 +23,7 @@ interface MarginOverlayNamespace {
   format: typeof import('../content/format.js');
   keywords: typeof import('../shared/keywords.js');
   settings: typeof import('../shared/settings.js');
+  i18n: typeof import('../shared/i18n.js');
   messages: typeof import('../shared/messages.js');
   contentFiles: typeof import('../shared/content-files.js');
   sites: typeof import('../shared/sites.js');

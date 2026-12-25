@@ -76,7 +76,7 @@ test('export and import round-trip; import replaces rules with the same id', () 
 });
 
 test('describing a comparison', () => {
-  assert.equal(rules.describeReference({ name: 'WR', valueType: 'rate', reference: 0.5, scale: 'percent' }), 'compared with 50%');
-  assert.equal(rules.describeReference({ name: 'WPA', valueType: 'change', reference: 0, scale: 'percent' }), 'compared with 0');
-  assert.equal(rules.describeReference({ name: 'Δ', valueType: 'change', reference: null, scale: 'fraction' }), 'no comparison');
+  assert.equal(rules.describeReference({ name: 'WR', valueType: 'rate', reference: 0.5, scale: 'percent' }), '50%');
+  assert.equal(rules.describeReference({ name: 'WPA', valueType: 'change', reference: 0, scale: 'percent' }), '0');
+  assert.equal(rules.describeReference({ name: 'Δ', valueType: 'change', reference: null, scale: 'fraction' }), 'Nothing');
 });

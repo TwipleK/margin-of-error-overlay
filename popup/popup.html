@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <title>Margin of Error Overlay</title>
+  <link rel="stylesheet" href="../shared/pages.css">
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
@@ -13,16 +14,16 @@
 
   <section class="site">
     <div class="row">
-      <span id="site-label" class="site-label">Active on this site</span>
+      <span id="site-label" class="site-label"></span>
       <button id="site-switch" class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="site-label"></button>
     </div>
     <p id="status" class="status" role="status" hidden></p>
     <div class="buttons">
-      <button id="scan-once" class="button" type="button" hidden>Scan this page once</button>
-      <button id="teach" class="button" type="button" hidden>Teach a value</button>
+      <button id="scan-once" class="button" type="button" data-i18n="scanOnce" hidden></button>
+      <button id="teach" class="button" type="button" data-i18n="teachValue" hidden></button>
     </div>
     <div id="rules" hidden>
-      <h2>Your rules here</h2>
+      <h2 data-i18n="yourRulesHere"></h2>
       <ul id="rule-list" class="rule-list"></ul>
     </div>
   </section>
@@ -31,49 +32,50 @@
 
   <section class="settings">
     <div class="row">
-      <span id="confidence-label">Confidence</span>
+      <span id="confidence-label" data-i18n="confidence"></span>
       <div class="segmented" role="radiogroup" aria-labelledby="confidence-label">
         <label><input type="radio" name="confidence" value="90"><span>90%</span></label>
         <label><input type="radio" name="confidence" value="95"><span>95%</span></label>
         <label><input type="radio" name="confidence" value="99"><span>99%</span></label>
+        <label id="confidence-custom" hidden><input type="radio" name="confidence"><span></span></label>
       </div>
     </div>
-    <p class="note">These ranges cover random noise only. Repeat players and errors in the site's own model add more uncertainty.</p>
+    <p class="note" data-i18n="rangesNote"></p>
 
     <div class="row">
-      <label for="reference">Compare win rates with</label>
+      <label for="reference" data-i18n="compareWith"></label>
       <span class="number"><input id="reference" type="number" min="1" max="99" step="0.1" inputmode="decimal"><span>%</span></span>
     </div>
 
     <div class="row">
-      <span id="tooltip-label">Tooltip</span>
+      <span id="tooltip-label" data-i18n="tooltip"></span>
       <div class="segmented" role="radiogroup" aria-labelledby="tooltip-label">
-        <label><input type="radio" name="tooltipStyle" value="simple"><span>Simple</span></label>
-        <label><input type="radio" name="tooltipStyle" value="detailed"><span>Detailed</span></label>
+        <label><input type="radio" name="tooltipStyle" value="simple"><span data-i18n="simple"></span></label>
+        <label><input type="radio" name="tooltipStyle" value="detailed"><span data-i18n="detailed"></span></label>
       </div>
     </div>
 
     <div class="row">
-      <span id="dim-label">Dim values too close to call</span>
+      <span id="dim-label" data-i18n="dimLabel"></span>
       <button id="dim" class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="dim-label"></button>
     </div>
 
     <div class="row">
-      <span id="peek-label">Hold to show every ±</span>
+      <span id="peek-label" data-i18n="peekLabel"></span>
       <div class="segmented" role="radiogroup" aria-labelledby="peek-label">
         <label><input type="radio" name="peekKey" value="Alt"><span id="peek-alt">Alt</span></label>
         <label><input type="radio" name="peekKey" value="Shift"><span>Shift</span></label>
-        <label><input type="radio" name="peekKey" value="Control"><span>Ctrl</span></label>
+        <label><input type="radio" name="peekKey" value="Control"><span data-i18n="keyCtrl"></span></label>
       </div>
     </div>
-
   </section>
 
   <footer>
-    <button id="open-options" class="link" type="button">All rules and options</button>
+    <button id="open-options" class="link" type="button" data-i18n="moreOptions"></button>
   </footer>
 
   <script src="../shared/messages.js"></script>
+  <script src="../shared/i18n.js"></script>
   <script src="../shared/settings.js"></script>
   <script src="../shared/sites.js"></script>
   <script src="../shared/rules.js"></script>

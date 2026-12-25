@@ -17,9 +17,9 @@
   const SVG_NS = 'http://www.w3.org/2000/svg';
 
   const VERDICT_TEXT = {
-    above: { glyph: '▲', text: 'Clearly above' },
-    below: { glyph: '▼', text: 'Clearly below' },
-    inconclusive: { glyph: '≈', text: 'Could be either side of' },
+    above: { glyph: '▲', key: 'verdictAbove' },
+    below: { glyph: '▼', key: 'verdictBelow' },
+    inconclusive: { glyph: '≈', key: 'verdictInconclusive' },
   };
 
   const STYLES = `
@@ -111,6 +111,8 @@
 
   /** @type {HTMLDivElement | null} */
   let tip = null;
+  /** The user's choice; auto follows the page. @type {Settings['theme']} */
+  let theme = 'auto';
 
   // ---------------------------------------------------------------- DOM helpers
 
@@ -165,13 +167,19 @@
     return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
   }
 
+  /** @param {Settings['theme']} next */
+  function setTheme(next) {
+    theme = next;
+  }
+
   /**
-   * Dark or light, from the background actually behind the value. Most stats
+   * Dark or light: the user's choice, else from the background actually behind the value. Most stats
    * sites are dark whatever the OS setting, so the OS preference is only the fallback.
    * @param {Element} element
    * @returns {'dark' | 'light'}
    */
   function detectTheme(element) {
+    if (theme !== 'auto') return theme;
     for (let node = /** @type {Element | null} */ (element); node; node = node.parentElement) {
       const color = parseColor(getComputedStyle(node).backgroundColor);
       if (color && color.a >= 0.5) return luminance(color) < 0.3 ? 'dark' : 'light';
@@ -259,26 +267,26 @@
    * @returns {Element[]}
    */
   function detailedContent(annotation) {
-    const { format } = MarginOverlay;
+    const { format, i18n } = MarginOverlay;
     const { analysis, notation, candidate } = annotation;
 
     const head = html('div', 'head');
     head.append(
       html('span', 'value', candidate.token.raw.trim()),
       html('span', 'margin', format.formatMargin(toPage(annotation, analysis.margin), notation)),
-      html('span', 'games', `${format.formatCount(candidate.n, { lang: notation.lang, approximate: candidate.nApproximate })} games`)
+      html('span', 'games', i18n.t('gamesCount', format.formatCount(candidate.n, { lang: notation.lang, approximate: candidate.nApproximate })))
     );
 
     /** @type {Element[]} */
     const parts = [head, intervalBar(annotation)];
     if (analysis.verdict && analysis.reference !== null) {
-      const { glyph, text } = VERDICT_TEXT[analysis.verdict];
+      const { glyph, key } = VERDICT_TEXT[analysis.verdict];
       const verdict = html('div', `verdict ${analysis.verdict}`);
-      verdict.append(html('span', 'glyph', glyph), html('span', '', `${text} ${format.formatReference(toPage(annotation, analysis.reference), notation)}`));
+      verdict.append(html('span', 'glyph', glyph), html('span', '', i18n.t(key, format.formatReference(toPage(annotation, analysis.reference), notation))));
       parts.push(verdict);
     }
     if (analysis.sampleWarning) {
-      parts.push(html('div', 'warning', analysis.sampleWarning === 'very-small' ? 'Very small sample' : 'Small sample'));
+      parts.push(html('div', 'warning', i18n.t(analysis.sampleWarning === 'very-small' ? 'sampleVerySmall' : 'sampleSmall')));
     }
     return parts;
   }
@@ -297,8 +305,9 @@
     if (!tip) {
       tip = /** @type {HTMLDivElement} */ (html('div'));
       tip.setAttribute('role', 'tooltip');
-      shadow.append(tip);
     }
+    // Also when the page threw our layer away and a new one was made.
+    if (tip.getRootNode() !== shadow) shadow.append(tip);
 
     tip.className = `tip ${style} ${detectTheme(annotation.candidate.valueElement)}`;
     tip.replaceChildren(...(style === 'detailed' ? detailedContent(annotation) : simpleContent(annotation)));
@@ -334,7 +343,7 @@
     tip = null;
   }
 
-  const api = { show, hide, destroy, detectTheme };
+  const api = { show, hide, destroy, detectTheme, setTheme };
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;

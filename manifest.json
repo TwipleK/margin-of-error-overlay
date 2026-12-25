@@ -1,9 +1,10 @@
 {
   "manifest_version": 3,
-  "name": "Margin of Error Overlay",
-  "short_name": "MoE Overlay",
-  "version": "0.1.0",
-  "description": "Shows the margin of error on win rates and similar stats, right on the page.",
+  "name": "__MSG_extName__",
+  "short_name": "__MSG_extShortName__",
+  "version": "1.0.0",
+  "description": "__MSG_extDescription__",
+  "default_locale": "en",
   "minimum_chrome_version": "121",
   "permissions": ["storage", "activeTab", "scripting"],
   "optional_host_permissions": [
@@ -13,13 +14,14 @@
     "service_worker": "background.js",
     "scripts": [
       "shared/messages.js",
+      "shared/i18n.js",
       "shared/content-files.js",
       "shared/sites.js",
       "background.js"
     ]
   },
   "action": {
-    "default_title": "Margin of Error Overlay",
+    "default_title": "__MSG_extName__",
     "default_popup": "popup/popup.html",
     "default_icon": {
       "16": "icons/icon-16.png",
@@ -43,12 +45,12 @@
       "suggested_key": {
         "default": "Alt+Shift+M"
       },
-      "description": "Turn Margin of Error Overlay on or off for this site"
+      "description": "__MSG_commandToggleSite__"
     }
   },
   "browser_specific_settings": {
     "gecko": {
-      "id": "margin-of-error-overlay@clemens.dev",
+      "id": "margin-of-error-overlay@twiplek.github.io",
       "strict_min_version": "140.0",
       "data_collection_permissions": {
         "required": [

@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * The toolbar popup: the per-site switch, "Scan this page once", teach mode
+ * The toolbar popup: the per-site switch, "Scan once", teach mode
  * and this site's rules, the status line and the settings.
  */
 'use strict';
@@ -10,6 +10,7 @@
   const settingsStore = MarginOverlay.settings;
   const sites = MarginOverlay.sites;
   const rulesStore = MarginOverlay.rules;
+  const { t, plural, translatePage } = MarginOverlay.i18n;
 
   /** How long to wait for a freshly started page to report its status. */
   const STATUS_WAIT_MS = 4000;
@@ -23,6 +24,7 @@
   const rulesBlock = $('rules');
   const ruleList = $('rule-list');
   const referenceInput = /** @type {HTMLInputElement} */ ($('reference'));
+  const customConfidence = $('confidence-custom');
   const dimSwitch = /** @type {HTMLButtonElement} */ ($('dim'));
 
   /** @type {chrome.tabs.Tab | undefined} */
@@ -55,8 +57,13 @@
     const fromRules = status.byStrategy.rule;
     statusLine.textContent =
       found === 0
-        ? 'No win rates found on this page.'
-        : `${found} value${found === 1 ? '' : 's'} found` + (fromRules ? `, ${fromRules} from your rules` : '');
+        ? t('noWinRates')
+        : plural('valuesFound', found) + (fromRules ? `, ${t('fromYourRules', fromRules)}` : '');
+  }
+
+  /** @param {unknown} error */
+  function messageOf(error) {
+    return error instanceof Error ? error.message : String(error);
   }
 
   /** @param {string} text */
@@ -114,7 +121,7 @@
     try {
       granted = await chrome.permissions.request({ origins });
     } catch (error) {
-      renderError(`Can't switch on here: ${error instanceof Error ? error.message : error}`);
+      renderError(t('cantSwitchOn', messageOf(error)));
       return;
     }
     if (!granted) return;
@@ -131,7 +138,7 @@
       if (response?.error) throw new Error(response.error);
       renderStatus(await waitForStatus());
     } catch (error) {
-      renderError(`Can't scan this page: ${error instanceof Error ? error.message : error}`);
+      renderError(t('cantScan', messageOf(error)));
     } finally {
       scanButton.disabled = false;
     }
@@ -151,7 +158,7 @@
       if (response?.error) throw new Error(response.error);
       window.close();
     } catch (error) {
-      renderError(`Can't teach on this page: ${error instanceof Error ? error.message : error}`);
+      renderError(t('cantTeach', messageOf(error)));
     } finally {
       teachButton.disabled = false;
     }
@@ -184,8 +191,8 @@
         item.append(
           name,
           scope,
-          linkButton('Edit', () => startTeach(rule.id)),
-          linkButton('Delete', async () => {
+          linkButton(t('edit'), () => startTeach(rule.id)),
+          linkButton(t('delete'), async () => {
             await rulesStore.deleteRule(rule.id);
             renderRules();
             renderStatus(await rescan());
@@ -205,12 +212,12 @@
     [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     pattern = sites.sitePatternFor(tab?.url);
     if (!pattern) {
-      siteLabel.textContent = "Can't run on this page";
+      siteLabel.textContent = t('cantRunHere');
       siteSwitch.disabled = true;
       renderSite(false);
       return;
     }
-    siteLabel.replaceChildren('Active on ', Object.assign(document.createElement('b'), { textContent: sites.hostOfPattern(pattern) }));
+    siteLabel.replaceChildren(`${t('activeOn')} `, Object.assign(document.createElement('b'), { textContent: sites.hostOfPattern(pattern) }));
     renderSite(await chrome.permissions.contains({ origins: [pattern] }));
     renderStatus(await readStatus());
     await renderRules();
@@ -220,6 +227,15 @@
 
   /** @param {Settings} settings */
   function renderSettings(settings) {
+    if (settings.theme === 'auto') delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = settings.theme;
+    // A level set on the options page gets its own segment, so the popup never shows nothing selected.
+    const isCustom = ![90, 95, 99].includes(settings.confidence);
+    customConfidence.hidden = !isCustom;
+    if (isCustom) {
+      /** @type {HTMLInputElement} */ (customConfidence.querySelector('input')).value = String(settings.confidence);
+      /** @type {HTMLElement} */ (customConfidence.querySelector('span')).textContent = `${settings.confidence}%`;
+    }
     for (const input of document.querySelectorAll('input[type="radio"]')) {
       const radio = /** @type {HTMLInputElement} */ (input);
       radio.checked = String(/** @type {any} */ (settings)[radio.name]) === radio.value;
@@ -255,6 +271,7 @@
 
   // ---------------------------------------------------------------- start
 
+  translatePage(document);
   settingsStore.loadSettings().then(renderSettings);
   initSite().catch((error) => renderError(String(error?.message ?? error)));
 })();

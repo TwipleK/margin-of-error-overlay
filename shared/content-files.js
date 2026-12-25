@@ -11,6 +11,7 @@
   const CONTENT_FILES = [
     'content/namespace.js',
     'shared/messages.js',
+    'shared/i18n.js',
     'shared/settings.js',
     'shared/keywords.js',
     'shared/rules.js',

@@ -17,11 +17,25 @@ const WIN_RATE = { name: 'Win rate', valueType: /** @type {const} */ ('rate'), r
 const WPA = { name: 'WPA', valueType: /** @type {const} */ ('change'), reference: 0, scale: /** @type {const} */ ('percent') };
 const FIRST_BLOOD = { name: 'First blood', valueType: /** @type {const} */ ('rate'), reference: null, scale: /** @type {const} */ ('percent') };
 
-test('confidence levels map to the spec z values', () => {
-  assert.equal(stats.zForConfidence(90), 1.645);
-  assert.equal(stats.zForConfidence(95), 1.96);
-  assert.equal(stats.zForConfidence(99), 2.576);
-  assert.throws(() => stats.zForConfidence(80), RangeError);
+test('any confidence level gives the right z', () => {
+  // Reference values from the normal distribution, to four decimals.
+  /** @type {[number, number][]} */
+  const known = [[50, 0.6745], [80, 1.2816], [90, 1.6449], [95, 1.96], [97.5, 2.2414], [99, 2.5758], [99.9, 3.2905]];
+  for (const [level, z] of known) assert.ok(Math.abs(stats.zForConfidence(level) - z) < 0.0001, `${level}%`);
+  assert.throws(() => stats.zForConfidence(100), RangeError);
+  assert.throws(() => stats.zForConfidence(0), RangeError);
+});
+
+test('the sample warning follows the limit the user set', () => {
+  const metric = /** @type {const} */ ({ name: 'Win rate', valueType: 'rate', reference: 0.5, scale: 'percent' });
+  /** @param {number} n @param {number} [minSample] */
+  const warning = (n, minSample) => stats.analyze({ value: 0.5, n, metric, minSample }).sampleWarning;
+  assert.equal(warning(99), 'small');
+  assert.equal(warning(29), 'very-small');
+  assert.equal(warning(100), null);
+  assert.equal(warning(400, 500), 'small');
+  assert.equal(warning(12, 10), null);
+  assert.equal(warning(1, 0), null, '0 turns the warning off');
 });
 
 test('Wilson interval matches known references', () => {

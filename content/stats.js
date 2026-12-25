@@ -48,7 +48,7 @@
  * @property {SampleWarning | null} sampleWarning
  */
 
-/** @typedef {90 | 95 | 99} ConfidenceLevel */
+/** @typedef {number} ConfidenceLevel  In percent, above 0 and below 100. */
 
 /** @typedef {'above' | 'below' | 'inconclusive'} Verdict */
 
@@ -57,8 +57,9 @@
 (function (root) {
   'use strict';
 
-  /** @type {Record<ConfidenceLevel, number>} */
-  const Z_BY_CONFIDENCE = { 90: 1.645, 95: 1.96, 99: 2.576 };
+  /** Samples below this are "very small", unless the user's own limit is lower. */
+  const VERY_SMALL_SAMPLE = 30;
+  const DEFAULT_MIN_SAMPLE = 100;
 
   /**
    * The change interval treats the value as a shift of a win rate away from 50%.
@@ -68,13 +69,26 @@
   const CHANGE_P_MAX = 0.99;
 
   /**
+   * How many standard deviations to each side hold this share of a normal
+   * distribution: 1.96 for 95%. There is no closed formula, so this is Peter
+   * Acklam's approximation (error below 0.00001 for the levels allowed here).
    * @param {number} level
    * @returns {number}  z for a two-sided interval.
    */
   function zForConfidence(level) {
-    const z = Z_BY_CONFIDENCE[/** @type {ConfidenceLevel} */ (level)];
-    if (z === undefined) throw new RangeError(`Unsupported confidence level: ${level}`);
-    return z;
+    if (!(level > 0 && level < 100)) throw new RangeError(`Unsupported confidence level: ${level}`);
+    const upperTail = (1 - level / 100) / 2;
+    if (upperTail < 0.02425) {
+      const q = Math.sqrt(-2 * Math.log(upperTail));
+      const top = ((((-0.007784894002430293 * q - 0.3223964580411365) * q - 2.400758277161838) * q - 2.549732539343734) * q + 4.374664141464968) * q + 2.938163982698783;
+      const bottom = (((0.007784695709041462 * q + 0.3224671290700398) * q + 2.445134137142996) * q + 3.754408661907416) * q + 1;
+      return -top / bottom;
+    }
+    const q = 0.5 - upperTail;
+    const r = q * q;
+    const top = ((((-39.69683028665376 * r + 220.9460984245205) * r - 275.9285104469687) * r + 138.357751867269) * r - 30.66479806614716) * r + 2.506628277459239;
+    const bottom = ((((-54.47609879822406 * r + 161.5858368580409) * r - 155.6989798598866) * r + 66.80131188771972) * r - 13.28068155288572) * r + 1;
+    return (top * q) / bottom;
   }
 
   /**
@@ -159,12 +173,12 @@
 
   /**
    * @param {number} n
+   * @param {number} [minSample]  Samples from this size on get no warning.
    * @returns {SampleWarning | null}
    */
-  function sampleWarningFor(n) {
-    if (n < 30) return 'very-small';
-    if (n < 100) return 'small';
-    return null;
+  function sampleWarningFor(n, minSample = DEFAULT_MIN_SAMPLE) {
+    if (n >= minSample) return null;
+    return n < VERY_SMALL_SAMPLE ? 'very-small' : 'small';
   }
 
   /**
@@ -194,10 +208,11 @@
    * @param {number} input.n
    * @param {Metric} input.metric
    * @param {ConfidenceLevel} [input.confidence]  Defaults to 95.
+   * @param {number} [input.minSample]  Warn below this many games. Defaults to 100.
    * @returns {Analysis}
    * @throws {RangeError} For nonsense input: see invalidInputReason.
    */
-  function analyze({ value, n, metric, confidence = 95 }) {
+  function analyze({ value, n, metric, confidence = 95, minSample }) {
     const z = zForConfidence(confidence);
     const interval = metric.valueType === 'rate' ? wilsonInterval(value, n, z) : changeInterval(value, n, z);
     return {
@@ -209,7 +224,7 @@
       margin: (interval.upper - interval.lower) / 2,
       reference: metric.reference,
       verdict: verdictFor(interval, metric.reference),
-      sampleWarning: sampleWarningFor(n),
+      sampleWarning: sampleWarningFor(n, minSample),
     };
   }
 

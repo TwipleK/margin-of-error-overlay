@@ -35,13 +35,20 @@ test('Chrome: teaching a WPA column marks every row, and the rule can be deleted
     });
 
     // A click while teaching must not reach the page.
-    await page.evaluate(() => document.body.addEventListener('click', () => ((/** @type {any} */ (window)).pageSawClick = true)));
-    await page.click('#wpa tbody tr:nth-child(2) td:nth-child(2)');
+    await page.evaluate(() => {
+      document.body.addEventListener('click', () => ((/** @type {any} */ (window)).pageSawClick = true));
+      const cell = /** @type {Element} */ (document.querySelector('#wpa tbody tr:nth-child(2) td:nth-child(2)'));
+      const link = Object.assign(document.createElement('a'), { href: 'https://example.invalid/' });
+      link.append(...cell.childNodes);
+      cell.append(link);
+    });
+    await page.click('#wpa tbody tr:nth-child(2) td:nth-child(2) a');
     await pause(150);
     await page.click('#wpa tbody tr:nth-child(2) td:nth-child(3)');
     await pause(300);
     await page.screenshot({ path: path.join(OUTPUT_DIR, 'chrome-teach-form.png') });
     assert.equal(await page.evaluate(() => (/** @type {any} */ (window)).pageSawClick), undefined);
+    assert.match(page.url(), /11-wpa\.html$/, 'the link did not open');
 
     // The name field has focus; Enter saves with the guessed settings (change around 0).
     await page.keyboard.press('Enter');
@@ -85,6 +92,23 @@ test('Chrome: teaching a WPA column marks every row, and the rule can be deleted
     // The default scope is "pages like this one": this page's path.
     assert.deepEqual(popupState, { line: '4 values found, 4 from your rules', rules: ['WPA/tests/fixtures/11-wpa.htmlEditDelete'] });
     await eventually(async () => (await marks(page)).length === 0);
+
+    // Cards with the value right above its games, without labels: each click picks one number.
+    await page.goto(playground.url.replace('playground.html', 'fixtures/19-wpa-cards.html'));
+    await chromeWithPopup(browser, page, async (popup) => {
+      await popup.waitForSelector('#teach:not([hidden])');
+      await Promise.all([new Promise((resolve) => popup.once('close', resolve)), popup.click('#teach')]);
+    });
+    await page.click('.rune-card:nth-child(2) .rune-delta span');
+    await pause(150);
+    await page.click('.rune-card:nth-child(2) .rune-matchcount span');
+    await pause(300);
+    // No label on the page: signed values are offered as a change around 0.
+    await page.keyboard.press('Enter');
+    await eventually(async () => (await marks(page)).length === 3);
+    assert.deepEqual(await marks(page), ['+0.10', '-1.33', '+0.67']);
+    const cardRules = await worker?.evaluate(() => chrome.storage.local.get('rules'));
+    assert.deepEqual((/** @type {any} */ (cardRules)).rules.rules[0].metric, { name: 'Change', valueType: 'change', reference: 0, scale: 'percent' });
 
     const reported = await chromeExtensionErrors(browser);
     assert.deepEqual(reported.runtimeErrors, []);

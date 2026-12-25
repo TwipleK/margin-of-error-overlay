@@ -30,7 +30,7 @@
 <body>
   <header>
     <h1>Playground</h1>
-    <p>Every detection fixture on one page. Serve it with <code>npm run playground</code>, open the extension's popup and press "Scan this page once".</p>
+    <p>Every detection fixture on one page. Serve it with <code>npm run playground</code>, open the extension's popup and press "Scan once".</p>
   </header>
   <main id="fixtures"></main>
   <script>
@@ -47,6 +47,14 @@
       '09-headerless.html',
       '10-resort.html',
       '11-wpa.html',
+      '13-rank-column.html',
+      '14-bare-numbers.html',
+      '15-uneven-header.html',
+      '16-records.html',
+      '17-not-win-rates.html',
+      '18-tiles.html',
+      '19-wpa-cards.html',
+      '20-covered-rows.html',
     ];
 
     (async () => {
@@ -57,7 +65,7 @@
         const section = document.createElement('section');
         section.lang = fixture.documentElement.lang || 'en';
         section.dataset.fixture = name;
-        section.append(...[...fixture.body.childNodes].map((node) => document.importNode(node, true)));
+        section.append(...[...fixture.querySelectorAll('head style'), ...fixture.body.childNodes].map((node) => document.importNode(node, true)));
         main.append(section);
         // Scripts from DOMParser don't run; fresh copies do.
         for (const original of section.querySelectorAll('script')) {
