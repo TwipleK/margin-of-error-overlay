@@ -47,9 +47,11 @@
    * Values written as fractions (0.512) need more.
    * @param {'percent' | 'fraction'} scale
    * @param {number} pageDecimals  Decimals of the value as the page wrote it.
+   * @param {'auto' | 0 | 1 | 2} [wanted]  The user's own choice, in percentage points.
    * @returns {number}
    */
-  function displayDecimals(scale, pageDecimals) {
+  function displayDecimals(scale, pageDecimals, wanted = 'auto') {
+    if (wanted !== 'auto') return scale === 'percent' ? wanted : wanted + 2;
     return scale === 'percent' ? Math.min(2, Math.max(1, pageDecimals)) : Math.min(4, Math.max(2, pageDecimals));
   }
 
@@ -69,13 +71,16 @@
   }
 
   /**
-   * The headline "±3.1%".
+   * The headline "±3.1%". A tiny margin gets more decimals rather than "±0.0%",
+   * which would claim there is no error at all.
    * @param {number} pageMargin
    * @param {Notation} notation
    * @returns {string}
    */
   function formatMargin(pageMargin, notation) {
-    return '±' + formatNumber(pageMargin, notation);
+    let { decimals } = notation;
+    while (decimals < 4 && Math.round(pageMargin * 10 ** decimals) === 0) decimals++;
+    return '±' + formatNumber(pageMargin, { ...notation, decimals });
   }
 
   /**

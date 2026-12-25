@@ -163,7 +163,7 @@
       lang,
       percent: token.kind === 'percent' || token.kind === 'delta',
       signed: metric.valueType === 'change',
-      decimals: MarginOverlay.format.displayDecimals(metric.scale, token.decimals),
+      decimals: MarginOverlay.format.displayDecimals(metric.scale, token.decimals, settings?.decimals),
     };
   }
 
@@ -225,6 +225,7 @@
           n: candidate.n,
           metric: candidate.metric,
           confidence: settings.confidence,
+          minSample: settings.minSample,
         });
       } catch (error) {
         if (!(error instanceof RangeError)) throw error;
@@ -413,6 +414,7 @@
    */
   function init(options) {
     settings = options.settings;
+    MarginOverlay.tooltip.setTheme(settings.theme);
     useHighlights = canUseHighlights(options.environment);
     installPageStyle();
     addListeners();
@@ -436,6 +438,7 @@
    */
   function updateSettings(next) {
     settings = next;
+    MarginOverlay.tooltip.setTheme(next.theme);
     hideNow();
     installPageStyle();
   }

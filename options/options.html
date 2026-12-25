@@ -2,36 +2,92 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width">
   <title>Margin of Error Overlay options</title>
+  <link rel="stylesheet" href="../shared/pages.css">
   <link rel="stylesheet" href="options.css">
 </head>
 <body>
   <main>
-    <h1>Margin of Error Overlay</h1>
+    <header>
+      <h1>Margin of Error Overlay</h1>
+      <a href="../welcome/welcome.html" data-i18n="howItWorks"></a>
+    </header>
 
     <section>
-      <h2>Your rules</h2>
-      <p id="no-rules" class="muted" hidden>No rules yet. Open the popup on a stats page and press Teach a value.</p>
-      <table id="rule-table" class="rules" hidden>
-        <thead><tr><th>Site</th><th>Pages</th><th>Name</th><th>Compared with</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
-        <tbody id="rule-rows"></tbody>
-      </table>
+      <h2 data-i18n="settings"></h2>
+      <div class="settings">
+        <div class="row">
+          <div>
+            <label for="confidence" data-i18n="confidenceLevel"></label>
+            <p class="help" id="confidence-help" data-i18n="confidenceHelp"></p>
+          </div>
+          <span class="number"><input id="confidence" type="number" min="50" max="99.9" step="0.1" inputmode="decimal" aria-describedby="confidence-help"><span>%</span></span>
+        </div>
+        <div class="row">
+          <div>
+            <label for="min-sample" data-i18n="sampleWarningLabel"></label>
+            <p class="help" id="min-sample-help" data-i18n="sampleWarningHelp"></p>
+          </div>
+          <span class="number"><input id="min-sample" type="number" min="0" max="1000000" step="1" inputmode="numeric" aria-describedby="min-sample-help"><span data-i18n="gamesUnit"></span></span>
+        </div>
+        <div class="row">
+          <span id="decimals-label" data-i18n="decimals"></span>
+          <div class="segmented" role="radiogroup" aria-labelledby="decimals-label">
+            <label><input type="radio" name="decimals" value="auto"><span data-i18n="automatic"></span></label>
+            <label><input type="radio" name="decimals" value="0"><span>0</span></label>
+            <label><input type="radio" name="decimals" value="1"><span>1</span></label>
+            <label><input type="radio" name="decimals" value="2"><span>2</span></label>
+          </div>
+        </div>
+        <div class="row">
+          <span id="theme-label" data-i18n="theme"></span>
+          <div class="segmented" role="radiogroup" aria-labelledby="theme-label">
+            <label><input type="radio" name="theme" value="auto"><span data-i18n="automatic"></span></label>
+            <label><input type="radio" name="theme" value="light"><span data-i18n="light"></span></label>
+            <label><input type="radio" name="theme" value="dark"><span data-i18n="dark"></span></label>
+          </div>
+        </div>
+        <div class="row">
+          <div>
+            <span id="uncertain-label" data-i18n="uncertainLabel"></span>
+            <p class="help" id="uncertain-help" data-i18n="uncertainHelp"></p>
+          </div>
+          <button id="show-low-confidence" class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="uncertain-label" aria-describedby="uncertain-help"></button>
+        </div>
+      </div>
       <div class="actions">
-        <button id="export" class="button" type="button">Export rules</button>
-        <button id="import" class="button" type="button">Import rules</button>
+        <button id="reset" class="button" type="button" data-i18n="reset"></button>
+      </div>
+      <p id="settings-message" class="message" role="status"></p>
+    </section>
+
+    <section>
+      <h2 data-i18n="yourRules"></h2>
+      <p id="no-rules" class="muted" data-i18n="noRules" hidden></p>
+      <div class="table-scroll">
+        <table id="rule-table" class="rules" hidden>
+          <thead>
+            <tr>
+              <th data-i18n="colSite"></th>
+              <th data-i18n="colPages"></th>
+              <th data-i18n="colName"></th>
+              <th data-i18n="colComparedWith"></th>
+              <th><span class="visually-hidden" data-i18n="colActions"></span></th>
+            </tr>
+          </thead>
+          <tbody id="rule-rows"></tbody>
+        </table>
+      </div>
+      <div class="actions">
+        <button id="export" class="button" type="button" data-i18n="exportRules"></button>
+        <button id="import" class="button" type="button" data-i18n="importRules"></button>
         <input id="import-file" type="file" accept="application/json,.json" hidden>
       </div>
       <p id="rules-message" class="message" role="status"></p>
     </section>
-
-    <section>
-      <h2>Matching</h2>
-      <label class="check">
-        <input id="show-low-confidence" type="checkbox">
-        <span>Also mark uncertain matches, with a dashed underline. Useful when a site isn't detected well.</span>
-      </label>
-    </section>
   </main>
+  <script src="../shared/i18n.js"></script>
   <script src="../shared/settings.js"></script>
   <script src="../shared/rules.js"></script>
   <script src="options.js"></script>

@@ -1,0 +1,374 @@
+{
+  "extName": {
+    "message": "Margin of Error Overlay"
+  },
+  "extShortName": {
+    "message": "MoE Overlay"
+  },
+  "extDescription": {
+    "message": "Zeigt die Schwankungsbreite von Winrates und ähnlichen Werten direkt auf der Seite."
+  },
+  "commandToggleSite": {
+    "message": "Margin of Error Overlay auf dieser Website ein- oder ausschalten"
+  },
+  "activeOn": {
+    "message": "Aktiv auf"
+  },
+  "cantRunHere": {
+    "message": "Auf dieser Seite nicht möglich"
+  },
+  "scanOnce": {
+    "message": "Seite einmal scannen"
+  },
+  "teachValue": {
+    "message": "Wert beibringen"
+  },
+  "yourRulesHere": {
+    "message": "Deine Regeln hier"
+  },
+  "edit": {
+    "message": "Ändern"
+  },
+  "delete": {
+    "message": "Löschen"
+  },
+  "wholeSite": {
+    "message": "Ganze Website"
+  },
+  "noWinRates": {
+    "message": "Keine Winrates auf dieser Seite gefunden."
+  },
+  "valuesFoundOne": {
+    "message": "1 Wert gefunden"
+  },
+  "valuesFoundMany": {
+    "message": "$1 Werte gefunden"
+  },
+  "fromYourRules": {
+    "message": "$1 über deine Regeln"
+  },
+  "cantSwitchOn": {
+    "message": "Lässt sich hier nicht einschalten: $1"
+  },
+  "cantScan": {
+    "message": "Diese Seite lässt sich nicht scannen: $1"
+  },
+  "cantTeach": {
+    "message": "Auf dieser Seite nicht möglich: $1"
+  },
+  "pageNoResponse": {
+    "message": "Die Seite antwortet nicht."
+  },
+  "confidence": {
+    "message": "Konfidenz"
+  },
+  "rangesNote": {
+    "message": "Die Bereiche decken nur den Zufall ab. Mehrfach gezählte Spieler und Fehler im Modell der Website kommen noch dazu."
+  },
+  "compareWith": {
+    "message": "Winrates vergleichen mit"
+  },
+  "tooltip": {
+    "message": "Tooltip"
+  },
+  "simple": {
+    "message": "Einfach"
+  },
+  "detailed": {
+    "message": "Ausführlich"
+  },
+  "dimLabel": {
+    "message": "Unklare Werte abschwächen"
+  },
+  "peekLabel": {
+    "message": "Halten zeigt jedes ±"
+  },
+  "keyCtrl": {
+    "message": "Strg"
+  },
+  "moreOptions": {
+    "message": "Alle Regeln und Optionen"
+  },
+  "optionsTitle": {
+    "message": "Margin of Error Overlay: Optionen"
+  },
+  "settings": {
+    "message": "Einstellungen"
+  },
+  "confidenceLevel": {
+    "message": "Konfidenzniveau"
+  },
+  "confidenceHelp": {
+    "message": "95 % heißt: Der wahre Wert liegt in etwa 95 von 100 Fällen im gezeigten Bereich."
+  },
+  "theme": {
+    "message": "Darstellung"
+  },
+  "automatic": {
+    "message": "Automatisch"
+  },
+  "light": {
+    "message": "Hell"
+  },
+  "dark": {
+    "message": "Dunkel"
+  },
+  "decimals": {
+    "message": "Nachkommastellen"
+  },
+  "sampleWarningLabel": {
+    "message": "Warnen unter"
+  },
+  "gamesUnit": {
+    "message": "Spielen"
+  },
+  "sampleWarningHelp": {
+    "message": "Erscheint im ausführlichen Tooltip. 0 schaltet die Warnung aus."
+  },
+  "uncertainLabel": {
+    "message": "Auch unsichere Treffer markieren"
+  },
+  "uncertainHelp": {
+    "message": "Mit gestrichelter Linie. Hilft, wenn eine Website schlecht erkannt wird."
+  },
+  "reset": {
+    "message": "Einstellungen zurücksetzen"
+  },
+  "resetDone": {
+    "message": "Alle Einstellungen sind wieder auf Standard. Deine Regeln sind noch da."
+  },
+  "undo": {
+    "message": "Rückgängig"
+  },
+  "howItWorks": {
+    "message": "So funktioniert es"
+  },
+  "yourRules": {
+    "message": "Deine Regeln"
+  },
+  "noRules": {
+    "message": "Noch keine Regeln. Öffne das Popup auf einer Statistikseite und drücke „Wert beibringen“."
+  },
+  "colSite": {
+    "message": "Website"
+  },
+  "colPages": {
+    "message": "Seiten"
+  },
+  "colName": {
+    "message": "Name"
+  },
+  "colComparedWith": {
+    "message": "Verglichen mit"
+  },
+  "colActions": {
+    "message": "Aktionen"
+  },
+  "exportRules": {
+    "message": "Regeln exportieren"
+  },
+  "importRules": {
+    "message": "Regeln importieren"
+  },
+  "deleteRuleLabel": {
+    "message": "$1 auf $2 löschen"
+  },
+  "deleted": {
+    "message": "„$1“ gelöscht."
+  },
+  "importedOne": {
+    "message": "1 Regel importiert."
+  },
+  "importedMany": {
+    "message": "$1 Regeln importiert."
+  },
+  "droppedOne": {
+    "message": "1 unvollständige übersprungen."
+  },
+  "droppedMany": {
+    "message": "$1 unvollständige übersprungen."
+  },
+  "importFailed": {
+    "message": "Import fehlgeschlagen: $1"
+  },
+  "notJson": {
+    "message": "Diese Datei ist kein gültiges JSON."
+  },
+  "noRulesInFile": {
+    "message": "Diese Datei enthält keine Regeln."
+  },
+  "nothing": {
+    "message": "Nichts"
+  },
+  "gamesCount": {
+    "message": "$1 Spiele"
+  },
+  "verdictAbove": {
+    "message": "Klar über $1"
+  },
+  "verdictBelow": {
+    "message": "Klar unter $1"
+  },
+  "verdictInconclusive": {
+    "message": "Könnte über oder unter $1 liegen"
+  },
+  "sampleSmall": {
+    "message": "Wenige Spiele"
+  },
+  "sampleVerySmall": {
+    "message": "Sehr wenige Spiele"
+  },
+  "cancel": {
+    "message": "Abbrechen"
+  },
+  "teachDialog": {
+    "message": "Margin of Error Overlay einen Wert beibringen"
+  },
+  "teachStep1": {
+    "message": "Schritt 1 von 3: Klicke auf den Wert, zum Beispiel eine Winrate oder WPA."
+  },
+  "teachStep2": {
+    "message": "Schritt 2 von 3: Klicke auf die Anzahl der Spiele dazu."
+  },
+  "teachStep3": {
+    "message": "Schritt 3 von 3: Was ist das für ein Wert?"
+  },
+  "teachEditing": {
+    "message": "„$1“ ändern"
+  },
+  "teachName": {
+    "message": "Name"
+  },
+  "teachType": {
+    "message": "Art"
+  },
+  "teachTypeRate": {
+    "message": "Anteil (0 bis 100 %)"
+  },
+  "teachTypeChange": {
+    "message": "Veränderung um 0 (±)"
+  },
+  "teachCompare": {
+    "message": "Vergleichen mit"
+  },
+  "teachAnotherNumber": {
+    "message": "Andere Zahl"
+  },
+  "teachCustomLabel": {
+    "message": "Zahl zum Vergleichen"
+  },
+  "teachScale": {
+    "message": "Werte stehen da als"
+  },
+  "teachScalePercent": {
+    "message": "Prozent (1,5 heißt 1,5 %)"
+  },
+  "teachScaleFraction": {
+    "message": "Bruchteil (0,015 heißt 1,5 %)"
+  },
+  "teachScope": {
+    "message": "Gilt für"
+  },
+  "teachScopePage": {
+    "message": "Seiten wie diese"
+  },
+  "teachScopeSite": {
+    "message": "Die ganze Website"
+  },
+  "teachSave": {
+    "message": "Regel speichern"
+  },
+  "teachSaveChanges": {
+    "message": "Änderungen speichern"
+  },
+  "teachTryAgain": {
+    "message": "Neu auswählen"
+  },
+  "teachFoundOne": {
+    "message": "1 Paar auf dieser Seite gefunden."
+  },
+  "teachFoundMany": {
+    "message": "$1 Paare auf dieser Seite gefunden."
+  },
+  "teachUnusable": {
+    "message": "$1 weitere sind nicht brauchbar: kein gültiger Wert oder keine gültige Anzahl."
+  },
+  "teachNeedsName": {
+    "message": "Gib dem Wert einen Namen."
+  },
+  "teachNeedsNumber": {
+    "message": "Gib die Zahl zum Vergleichen ein."
+  },
+  "teachBadReference": {
+    "message": "Ein Anteil lässt sich nur mit einem Wert zwischen 0 und 100 % vergleichen."
+  },
+  "teachNoNumberThere": {
+    "message": "Da ist keine Zahl. Klicke direkt auf den Wert."
+  },
+  "teachNotTheValue": {
+    "message": "Klicke auf die Anzahl der Spiele, nicht auf den Wert."
+  },
+  "teachNotACount": {
+    "message": "Das ist keine Anzahl von Spielen. Klicke auf die Anzahl."
+  },
+  "teachNoRows": {
+    "message": "Keine ähnlichen Zeilen gefunden. Nimm Wert und Anzahl aus derselben Zeile oder Karte."
+  },
+  "teachCouldntSave": {
+    "message": "Speichern fehlgeschlagen: $1"
+  },
+  "teachFindsNothing": {
+    "message": "Diese Regel findet auf dieser Seite nichts. Du kannst sie trotzdem ändern oder „Neu auswählen“ drücken."
+  },
+  "defaultMetricName": {
+    "message": "Winrate"
+  },
+  "welcomeTitle": {
+    "message": "Wie weit kann diese Winrate danebenliegen?"
+  },
+  "welcomeIntro": {
+    "message": "Beide zeigen unten 53,1 %. Zeig mit der Maus auf die Zahlen."
+  },
+  "welcomeColPick": {
+    "message": "Wahl"
+  },
+  "welcomeColWinRate": {
+    "message": "Winrate"
+  },
+  "welcomeColGames": {
+    "message": "Spiele"
+  },
+  "welcomePickA": {
+    "message": "Neuer Build"
+  },
+  "welcomePickB": {
+    "message": "Standard-Build"
+  },
+  "welcomePickC": {
+    "message": "Alter Build"
+  },
+  "welcomeExplain": {
+    "message": "Nach 412 Spielen könnten 53,1 % in Wahrheit alles von 48 % bis 58 % sein. Darum ist der Wert blasser: Es ist zu knapp. Nach 41.200 Spielen kann er nur noch einen halben Punkt danebenliegen."
+  },
+  "welcomeStart": {
+    "message": "Auf einer Website benutzen"
+  },
+  "welcomeStep1": {
+    "message": "Öffne eine Seite mit Winrates und klicke in der Symbolleiste auf ±. In Chrome steckt der Knopf oft hinter dem Puzzleteil."
+  },
+  "welcomeStep2": {
+    "message": "Schalte die Website ein. Sie bleibt an, bis du sie ausschaltest. Alle anderen Websites bleiben unberührt."
+  },
+  "welcomeStep3": {
+    "message": "Halte Alt gedrückt, um das ± aller Werte auf einmal zu sehen."
+  },
+  "welcomeStep4": {
+    "message": "Wird ein Wert nicht gefunden oder ist es etwas anderes, zum Beispiel WPA? Drücke „Wert beibringen“ und klicke ihn einmal an."
+  },
+  "welcomePrivacy": {
+    "message": "Alles passiert in deinem Browser. Es wird nichts gesendet."
+  },
+  "options": {
+    "message": "Optionen"
+  }
+}

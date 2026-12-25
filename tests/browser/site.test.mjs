@@ -19,7 +19,7 @@ import {
   eventually,
 } from './launch.mjs';
 
-const TOTAL = 39;
+const TOTAL = 60;
 const SORTED_RESORT_TABLE = ['58.3%', '54.6%', '51.8%', '46.1%'];
 
 /** @param {import('puppeteer').Page} page */

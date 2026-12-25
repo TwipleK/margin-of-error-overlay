@@ -10,6 +10,9 @@
 (function (root) {
   'use strict';
 
+  /** @type {typeof import('../shared/i18n.js').t} */
+  const t = (key, ...values) => MarginOverlay.i18n.t(key, ...values);
+
   /** Text longer than this is a whole block, not a value someone would pick. */
   const MAX_PICK_TEXT = 40;
   const MAX_OUTLINES = 400;
@@ -214,7 +217,7 @@
    */
   function renderBanner(stepText, body = []) {
     if (!banner) return;
-    const cancel = make('button', { type: 'button', title: 'Esc' }, 'Cancel');
+    const cancel = make('button', { type: 'button', title: 'Esc' }, t('cancel'));
     cancel.addEventListener('click', () => cancel_());
     const head = make('div', { class: 'head' });
     head.append(make('span', { class: 'step' }, stepText), cancel);
@@ -229,8 +232,8 @@
 
   function renderPickStep() {
     if (!state) return;
-    if (state.step === 'value') renderBanner('Step 1 of 3: click the value, such as a win rate or WPA.');
-    else renderBanner('Step 2 of 3: click its number of games.');
+    if (state.step === 'value') renderBanner(t('teachStep1'));
+    else renderBanner(t('teachStep2'));
   }
 
   // ---------------------------------------------------------------- the metric form
@@ -316,7 +319,7 @@
    */
   function readMetric(fields) {
     const name = fields.name.value.trim();
-    if (!name) return 'Give it a name.';
+    if (!name) return t('teachNeedsName');
     const valueType = /** @type {'rate' | 'change'} */ (fields.type.value);
     const scale = /** @type {'percent' | 'fraction'} */ (fields.scale.value);
     /** @type {number | null} */
@@ -325,11 +328,11 @@
     else if (fields.reference.value === '50') reference = 0.5;
     else if (fields.reference.value === 'custom') {
       const typed = Number(fields.custom.value.replace(',', '.'));
-      if (fields.custom.value.trim() === '' || !Number.isFinite(typed)) return 'Enter the number to compare with.';
+      if (fields.custom.value.trim() === '' || !Number.isFinite(typed)) return t('teachNeedsNumber');
       reference = MarginOverlay.stats.toFraction(typed, scale);
     }
     const metric = MarginOverlay.rules.validMetric({ name, valueType, reference, scale });
-    return metric ?? 'A rate can only be compared with a value between 0 and 100%.';
+    return metric ?? t('teachBadReference');
   }
 
   /**
@@ -345,7 +348,7 @@
     let first = null;
     for (const pair of state?.pairs ?? []) {
       try {
-        const analysis = stats.analyze({ value: stats.toFraction(pair.token.value, metric.scale), n: pair.count.value, metric, confidence: settings().confidence });
+        const analysis = stats.analyze({ value: stats.toFraction(pair.token.value, metric.scale), n: pair.count.value, metric, confidence: settings().confidence, minSample: settings().minSample });
         valid++;
         if (!first) {
           const range = document.createRange();
@@ -369,7 +372,7 @@
             lang: pair.lang,
             percent: pair.token.kind === 'percent' || pair.token.kind === 'delta',
             signed: metric.valueType === 'change',
-            decimals: format.displayDecimals(metric.scale, pair.token.decimals),
+            decimals: format.displayDecimals(metric.scale, pair.token.decimals, settings().decimals),
           };
           first = { candidate, range, analysis, notation, tier: 'ok' };
         }
@@ -394,7 +397,7 @@
     if (!state) return;
     const editing = state.editing;
     const value = state.value ?? state.pairs[0]?.valueElement;
-    const name = editing?.metric.name ?? ((value && labelFor(value)) || 'Win rate');
+    const name = editing?.metric.name ?? ((value && labelFor(value)) || t('defaultMetricName'));
     const guess = guessMetric(state.pairs, name);
 
     const form = /** @type {HTMLFormElement} */ (make('form'));
@@ -402,7 +405,7 @@
       name: /** @type {HTMLInputElement} */ (make('input', { id: 'moe-name', type: 'text', maxlength: '60', value: name })),
       type: /** @type {HTMLSelectElement} */ (make('select', { id: 'moe-type' })),
       reference: /** @type {HTMLSelectElement} */ (make('select', { id: 'moe-reference' })),
-      custom: /** @type {HTMLInputElement} */ (make('input', { id: 'moe-custom', type: 'text', inputmode: 'decimal', 'aria-label': 'Number to compare with' })),
+      custom: /** @type {HTMLInputElement} */ (make('input', { id: 'moe-custom', type: 'text', inputmode: 'decimal', 'aria-label': t('teachCustomLabel') })),
       scale: /** @type {HTMLSelectElement} */ (make('select', { id: 'moe-scale' })),
       scope: /** @type {HTMLSelectElement} */ (make('select', { id: 'moe-scope' })),
     };
@@ -422,12 +425,12 @@
       }
     }
 
-    fillSelect(fields.type, [['rate', 'Rate (0 to 100%)'], ['change', 'Change around 0 (±)']], startType);
-    fillSelect(fields.scale, [['percent', 'Percent (1.5 means 1.5%)'], ['fraction', 'Fraction (0.015 means 1.5%)']], startScale);
+    fillSelect(fields.type, [['rate', t('teachTypeRate')], ['change', t('teachTypeChange')]], startType);
+    fillSelect(fields.scale, [['percent', t('teachScalePercent')], ['fraction', t('teachScaleFraction')]], startScale);
     const pagePattern = MarginOverlay.rules.pathPatternFor(location.pathname);
     fillSelect(
       fields.scope,
-      [[pagePattern, 'Pages like this one'], [MarginOverlay.rules.WHOLE_SITE, 'The whole site']],
+      [[pagePattern, t('teachScopePage')], [MarginOverlay.rules.WHOLE_SITE, t('teachScopeSite')]],
       editing ? (editing.pathPattern === MarginOverlay.rules.WHOLE_SITE ? MarginOverlay.rules.WHOLE_SITE : pagePattern) : pagePattern
     );
     if (editing && editing.pathPattern !== MarginOverlay.rules.WHOLE_SITE && editing.pathPattern !== pagePattern) {
@@ -438,14 +441,14 @@
     const referenceOptions = () =>
       /** @type {[string, string][]} */ (
         fields.type.value === 'change'
-          ? [['none', 'Nothing'], ['0', '0'], ['custom', 'Another number']]
-          : [['none', 'Nothing'], ['50', '50%'], ['custom', 'Another number']]
+          ? [['none', t('nothing')], ['0', '0'], ['custom', t('teachAnotherNumber')]]
+          : [['none', t('nothing')], ['50', '50%'], ['custom', t('teachAnotherNumber')]]
       );
     fillSelect(fields.reference, referenceOptions(), startReference);
 
     const found = make('p', { class: 'found' });
-    const save = make('button', { type: 'submit', class: 'primary' }, editing ? 'Save changes' : 'Save rule');
-    const again = make('button', { type: 'button' }, 'Try again');
+    const save = make('button', { type: 'submit', class: 'primary' }, t(editing ? 'teachSaveChanges' : 'teachSave'));
+    const again = make('button', { type: 'button' }, t('teachTryAgain'));
     again.addEventListener('click', () => restartPicking());
     const actions = make('div', { class: 'actions' });
     actions.append(again, save);
@@ -458,11 +461,11 @@
       const label = make('label', { for: control.id || control.querySelector('select, input')?.id || '' }, text);
       form.append(label, control);
     };
-    row('Name', fields.name);
-    row('Type', fields.type);
-    row('Compare with', customRow);
-    row('Values are written as', fields.scale);
-    row('Use on', fields.scope);
+    row(t('teachName'), fields.name);
+    row(t('teachType'), fields.type);
+    row(t('teachCompare'), customRow);
+    row(t('teachScale'), fields.scale);
+    row(t('teachScope'), fields.scope);
     form.append(found, actions);
 
     const update = () => {
@@ -475,10 +478,7 @@
       }
       say('');
       const { valid, invalid } = preview(result);
-      const pairs = `${valid} pair${valid === 1 ? '' : 's'}`;
-      found.textContent = invalid
-        ? `Found ${pairs} on this page. ${invalid} more can't be used: not a valid ${result.valueType === 'rate' ? 'rate' : 'value'} or game count.`
-        : `Found ${pairs} on this page.`;
+      found.textContent = MarginOverlay.i18n.plural('teachFound', valid) + (invalid ? ` ${t('teachUnusable', invalid)}` : '');
     };
 
     fields.type.addEventListener('change', () => {
@@ -501,7 +501,7 @@
       saveRule(result, fields.scope.value);
     });
 
-    renderBanner(editing ? `Edit "${editing.metric.name}"` : 'Step 3 of 3: what is it?', [form]);
+    renderBanner(editing ? t('teachEditing', editing.metric.name) : t('teachStep3'), [form]);
     fields.custom.hidden = startReference !== 'custom';
     update();
     fields.name.focus();
@@ -533,7 +533,7 @@
     try {
       await rules.putRule(rule);
     } catch (error) {
-      say(`Couldn't save: ${error instanceof Error ? error.message : error}`);
+      say(t('teachCouldntSave', error instanceof Error ? error.message : String(error)));
       return;
     }
     const onDone = state.onDone;
@@ -559,7 +559,7 @@
     if (!state) return;
     const { parse, text } = MarginOverlay;
     if (!parse.parseMetricValue(text.textOf(element), { lang: text.langOf(element) })) {
-      say("There's no number there. Click the value itself.");
+      say(t('teachNoNumberThere'));
       return;
     }
     state.value = element;
@@ -573,17 +573,17 @@
     if (!state?.value) return;
     const { parse, text, taught } = MarginOverlay;
     if (element === state.value || element.contains(state.value) || state.value.contains(element)) {
-      say('Click the number of games, not the value.');
+      say(t('teachNotTheValue'));
       return;
     }
     if (!parse.parseCount(text.textOf(element), { lang: text.langOf(element) })) {
-      say("That isn't a number of games. Click the count.");
+      say(t('teachNotACount'));
       return;
     }
     const shape = taught.deriveShape(state.value, element);
     const pairs = shape ? taught.pairsFor(shape, document.body) : [];
     if (!shape || pairs.length === 0) {
-      say("Couldn't find rows like this one. Try a value and count from the same row or card.");
+      say(t('teachNoRows'));
       return;
     }
     state.sample = element;
@@ -610,7 +610,7 @@
     if (event.type !== 'click' || !state) return;
     const element = pickTarget(event.target);
     if (!element) {
-      say("There's no number there.");
+      say(t('teachNoNumberThere'));
       return;
     }
     if (state.step === 'value') pickValue(element);
@@ -664,7 +664,7 @@
     hoverBox = make('div', { class: 'outline hover' });
     hoverBox.hidden = true;
     outlineLayer.append(hoverBox);
-    banner = make('div', { class: `teach ${tooltip.detectTheme(document.body)}`, role: 'dialog', 'aria-label': 'Teach Margin of Error Overlay' });
+    banner = make('div', { class: `teach ${tooltip.detectTheme(document.body)}`, role: 'dialog', 'aria-label': t('teachDialog') });
     // Typing in the banner must not trigger the site's keyboard shortcuts.
     for (const type of ['keydown', 'keyup', 'keypress']) banner.addEventListener(type, (event) => event.stopPropagation());
     shadow.append(outlineLayer, banner);
@@ -686,7 +686,7 @@
           { element: pair.sampleElement, kind: /** @type {const} */ ('sample') },
         ]));
         renderForm();
-        if (state.pairs.length === 0) say('This rule finds nothing on this page; you can still change it, or press Try again.');
+        if (state.pairs.length === 0) say(t('teachFindsNothing'));
         return;
       }
     }

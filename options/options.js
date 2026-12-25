@@ -9,6 +9,7 @@
 (function () {
   const settingsStore = MarginOverlay.settings;
   const rulesStore = MarginOverlay.rules;
+  const { t, plural, translatePage } = MarginOverlay.i18n;
   const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
 
   // ---------------------------------------------------------------- rules
@@ -37,18 +38,18 @@
       ...rules.map((rule) => {
         const row = document.createElement('tr');
         const pages = document.createElement('td');
-        if (rule.pathPattern === rulesStore.WHOLE_SITE) pages.textContent = 'Whole site';
+        if (rule.pathPattern === rulesStore.WHOLE_SITE) pages.textContent = t('wholeSite');
         else pages.append(cell('code', rule.pathPattern));
-        const remove = cell('button', 'Delete');
+        const remove = cell('button', t('delete'));
         Object.assign(remove, { type: 'button', className: 'link' });
-        remove.setAttribute('aria-label', `Delete ${rule.metric.name} on ${rule.hostname}`);
+        remove.setAttribute('aria-label', t('deleteRuleLabel', rule.metric.name, rule.hostname));
         remove.addEventListener('click', async () => {
           await rulesStore.deleteRule(rule.id);
-          message.textContent = `Deleted "${rule.metric.name}".`;
+          message.textContent = t('deleted', rule.metric.name);
         });
         const actions = document.createElement('td');
         actions.append(remove);
-        row.append(cell('td', rule.hostname), pages, cell('td', rule.metric.name), cell('td', rulesStore.describeReference(rule.metric).replace(/^compared with /, '')), actions);
+        row.append(cell('td', rule.hostname), pages, cell('td', rule.metric.name), cell('td', rulesStore.describeReference(rule.metric)), actions);
         return row;
       })
     );
@@ -71,27 +72,75 @@
     try {
       const { rules, dropped } = rulesStore.parseImport(await file.text());
       await rulesStore.saveRules(rulesStore.mergeRules(await rulesStore.loadRules(), rules));
-      message.textContent =
-        `Imported ${rules.length} rule${rules.length === 1 ? '' : 's'}.` + (dropped ? ` Skipped ${dropped} that ${dropped === 1 ? "wasn't" : "weren't"} complete.` : '');
+      message.textContent = plural('imported', rules.length) + (dropped ? ` ${plural('dropped', dropped)}` : '');
     } catch (error) {
-      message.textContent = `Couldn't import: ${error instanceof Error ? error.message : error}`;
+      message.textContent = t('importFailed', error instanceof Error ? error.message : String(error));
     }
   });
 
+  translatePage(document);
+  document.title = t('optionsTitle');
   rulesStore.onRulesChanged(renderRules);
   renderRules();
 
   // ---------------------------------------------------------------- settings
 
-  const lowConfidence = /** @type {HTMLInputElement} */ ($('show-low-confidence'));
+  const confidenceInput = /** @type {HTMLInputElement} */ ($('confidence'));
+  const minSampleInput = /** @type {HTMLInputElement} */ ($('min-sample'));
+  const lowConfidence = $('show-low-confidence');
+  const settingsMessage = $('settings-message');
 
-  settingsStore.loadSettings().then((settings) => {
-    lowConfidence.checked = settings.showLowConfidence;
+  /** @param {Settings} settings */
+  function renderSettings(settings) {
+    if (settings.theme === 'auto') delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = settings.theme;
+    if (document.activeElement !== confidenceInput) confidenceInput.value = String(settings.confidence);
+    if (document.activeElement !== minSampleInput) minSampleInput.value = String(settings.minSample);
+    lowConfidence.setAttribute('aria-checked', String(settings.showLowConfidence));
+    for (const input of document.querySelectorAll('input[type="radio"]')) {
+      const radio = /** @type {HTMLInputElement} */ (input);
+      radio.checked = String(/** @type {any} */ (settings)[radio.name]) === radio.value;
+    }
+  }
+
+  /** @param {Partial<Settings>} patch */
+  async function save(patch) {
+    settingsMessage.textContent = '';
+    renderSettings(await settingsStore.saveSettings(patch));
+  }
+
+  /**
+   * Saves a number field, or puts the stored number back if the typed one can't be used.
+   * @param {HTMLInputElement} input
+   * @param {'confidence' | 'minSample'} name
+   */
+  function connectNumber(input, name) {
+    input.addEventListener('change', async () => {
+      if (input.value !== '' && input.validity.valid) await save({ [name]: Number(input.value) });
+      input.value = String((await settingsStore.loadSettings())[name]);
+    });
+  }
+  connectNumber(confidenceInput, 'confidence');
+  connectNumber(minSampleInput, 'minSample');
+
+  for (const input of document.querySelectorAll('input[type="radio"]')) {
+    input.addEventListener('change', () => {
+      const { name, value } = /** @type {HTMLInputElement} */ (input);
+      save({ [name]: name === 'decimals' && value !== 'auto' ? Number(value) : value });
+    });
+  }
+
+  lowConfidence.addEventListener('click', () => save({ showLowConfidence: lowConfidence.getAttribute('aria-checked') !== 'true' }));
+
+  // Undo instead of "Are you sure?": nothing is lost, and nobody has to read a question.
+  $('reset').addEventListener('click', async () => {
+    const before = await settingsStore.loadSettings();
+    await save({ ...settingsStore.DEFAULT_SETTINGS });
+    const undo = Object.assign(document.createElement('button'), { type: 'button', className: 'link', textContent: t('undo') });
+    undo.addEventListener('click', () => save(before));
+    settingsMessage.replaceChildren(`${t('resetDone')} `, undo);
   });
-  lowConfidence.addEventListener('change', () => {
-    settingsStore.saveSettings({ showLowConfidence: lowConfidence.checked });
-  });
-  settingsStore.onSettingsChanged((settings) => {
-    lowConfidence.checked = settings.showLowConfidence;
-  });
+
+  settingsStore.loadSettings().then(renderSettings);
+  settingsStore.onSettingsChanged(renderSettings);
 })();

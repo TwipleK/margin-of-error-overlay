@@ -10,7 +10,8 @@
     "module": "nodenext",
     "moduleResolution": "nodenext",
     "types": ["chrome", "node"],
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "resolveJsonModule": true
   },
   "include": [
     "background.js",
@@ -18,6 +19,7 @@
     "shared/**/*.js",
     "popup/**/*.js",
     "options/**/*.js",
+    "welcome/**/*.js",
     "scripts/**/*.js",
     "tests/**/*.js",
     "tests/**/*.mjs",

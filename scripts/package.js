@@ -20,7 +20,7 @@ const ROOT = path.join(__dirname, '..');
 const DIST = path.join(ROOT, 'dist');
 
 /** What the extension needs at runtime; everything else (tests, docs, tooling) stays out. */
-const INCLUDE = ['background.js', 'shared', 'content', 'popup', 'options', 'icons', 'LICENSE'];
+const INCLUDE = ['background.js', 'shared', 'content', 'popup', 'options', 'welcome', '_locales', 'icons', 'LICENSE'];
 /** Files inside included folders that are sources for other files. */
 const EXCLUDE = new Set(['icons/icon.svg']);
 

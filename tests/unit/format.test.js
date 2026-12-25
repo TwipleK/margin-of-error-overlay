@@ -49,3 +49,11 @@ test('display decimals follow the page within sensible limits', () => {
 test('an invalid page language falls back to English', () => {
   assert.equal(format.formatMargin(3.05, notation({ lang: 'not a language!' })), '±3.1%');
 });
+
+test('the wanted number of decimals wins, and a tiny margin is never shown as zero', () => {
+  assert.equal(format.displayDecimals('percent', 2, 0), 0);
+  assert.equal(format.displayDecimals('fraction', 3, 1), 3, 'one decimal of a percent');
+  const notation = { lang: 'en', decimals: 1, percent: true, signed: false };
+  assert.equal(format.formatMargin(0.04, notation), '±0.04%');
+  assert.equal(format.formatMargin(0.06, notation), '±0.1%');
+});

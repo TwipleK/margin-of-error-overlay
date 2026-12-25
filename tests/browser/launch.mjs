@@ -440,7 +440,7 @@ export function cachedFirefox(version) {
  */
 export function extensionCopy(options = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'moe-extension-'));
-  for (const entry of ['manifest.json', 'background.js', 'content', 'shared', 'popup', 'options', 'icons']) {
+  for (const entry of ['manifest.json', 'background.js', 'content', 'shared', 'popup', 'options', 'welcome', '_locales', 'icons']) {
     fs.cpSync(path.join(EXTENSION_DIR, entry), path.join(dir, entry), { recursive: true });
   }
   const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));

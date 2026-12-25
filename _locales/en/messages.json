@@ -1,0 +1,374 @@
+{
+  "extName": {
+    "message": "Margin of Error Overlay"
+  },
+  "extShortName": {
+    "message": "MoE Overlay"
+  },
+  "extDescription": {
+    "message": "Shows the margin of error on win rates and similar stats, right on the page."
+  },
+  "commandToggleSite": {
+    "message": "Turn Margin of Error Overlay on or off for this site"
+  },
+  "activeOn": {
+    "message": "Active on"
+  },
+  "cantRunHere": {
+    "message": "Can't run on this page"
+  },
+  "scanOnce": {
+    "message": "Scan this page once"
+  },
+  "teachValue": {
+    "message": "Teach a value"
+  },
+  "yourRulesHere": {
+    "message": "Your rules here"
+  },
+  "edit": {
+    "message": "Edit"
+  },
+  "delete": {
+    "message": "Delete"
+  },
+  "wholeSite": {
+    "message": "Whole site"
+  },
+  "noWinRates": {
+    "message": "No win rates found on this page."
+  },
+  "valuesFoundOne": {
+    "message": "1 value found"
+  },
+  "valuesFoundMany": {
+    "message": "$1 values found"
+  },
+  "fromYourRules": {
+    "message": "$1 from your rules"
+  },
+  "cantSwitchOn": {
+    "message": "Can't switch on here: $1"
+  },
+  "cantScan": {
+    "message": "Can't scan this page: $1"
+  },
+  "cantTeach": {
+    "message": "Can't teach on this page: $1"
+  },
+  "pageNoResponse": {
+    "message": "The page didn't respond."
+  },
+  "confidence": {
+    "message": "Confidence"
+  },
+  "rangesNote": {
+    "message": "These ranges cover random noise only. Repeat players and errors in the site's own model add more uncertainty."
+  },
+  "compareWith": {
+    "message": "Compare win rates with"
+  },
+  "tooltip": {
+    "message": "Tooltip"
+  },
+  "simple": {
+    "message": "Simple"
+  },
+  "detailed": {
+    "message": "Detailed"
+  },
+  "dimLabel": {
+    "message": "Dim values too close to call"
+  },
+  "peekLabel": {
+    "message": "Hold to show every ±"
+  },
+  "keyCtrl": {
+    "message": "Ctrl"
+  },
+  "moreOptions": {
+    "message": "All rules and options"
+  },
+  "optionsTitle": {
+    "message": "Margin of Error Overlay options"
+  },
+  "settings": {
+    "message": "Settings"
+  },
+  "confidenceLevel": {
+    "message": "Confidence level"
+  },
+  "confidenceHelp": {
+    "message": "95% means: the true value lies in the shown range about 95 times out of 100."
+  },
+  "theme": {
+    "message": "Theme"
+  },
+  "automatic": {
+    "message": "Automatic"
+  },
+  "light": {
+    "message": "Light"
+  },
+  "dark": {
+    "message": "Dark"
+  },
+  "decimals": {
+    "message": "Decimals"
+  },
+  "sampleWarningLabel": {
+    "message": "Warn below"
+  },
+  "gamesUnit": {
+    "message": "games"
+  },
+  "sampleWarningHelp": {
+    "message": "Shown in the detailed tooltip. 0 turns the warning off."
+  },
+  "uncertainLabel": {
+    "message": "Also mark uncertain matches"
+  },
+  "uncertainHelp": {
+    "message": "With a dashed underline. Useful when a site isn't detected well."
+  },
+  "reset": {
+    "message": "Reset settings"
+  },
+  "resetDone": {
+    "message": "All settings are back to their defaults. Your rules were kept."
+  },
+  "undo": {
+    "message": "Undo"
+  },
+  "howItWorks": {
+    "message": "How it works"
+  },
+  "yourRules": {
+    "message": "Your rules"
+  },
+  "noRules": {
+    "message": "No rules yet. Open the popup on a stats page and press Teach a value."
+  },
+  "colSite": {
+    "message": "Site"
+  },
+  "colPages": {
+    "message": "Pages"
+  },
+  "colName": {
+    "message": "Name"
+  },
+  "colComparedWith": {
+    "message": "Compared with"
+  },
+  "colActions": {
+    "message": "Actions"
+  },
+  "exportRules": {
+    "message": "Export rules"
+  },
+  "importRules": {
+    "message": "Import rules"
+  },
+  "deleteRuleLabel": {
+    "message": "Delete $1 on $2"
+  },
+  "deleted": {
+    "message": "Deleted \"$1\"."
+  },
+  "importedOne": {
+    "message": "Imported 1 rule."
+  },
+  "importedMany": {
+    "message": "Imported $1 rules."
+  },
+  "droppedOne": {
+    "message": "Skipped 1 that wasn't complete."
+  },
+  "droppedMany": {
+    "message": "Skipped $1 that weren't complete."
+  },
+  "importFailed": {
+    "message": "Couldn't import: $1"
+  },
+  "notJson": {
+    "message": "This file isn't valid JSON."
+  },
+  "noRulesInFile": {
+    "message": "This file doesn't contain rules."
+  },
+  "nothing": {
+    "message": "Nothing"
+  },
+  "gamesCount": {
+    "message": "$1 games"
+  },
+  "verdictAbove": {
+    "message": "Clearly above $1"
+  },
+  "verdictBelow": {
+    "message": "Clearly below $1"
+  },
+  "verdictInconclusive": {
+    "message": "Could be either side of $1"
+  },
+  "sampleSmall": {
+    "message": "Small sample"
+  },
+  "sampleVerySmall": {
+    "message": "Very small sample"
+  },
+  "cancel": {
+    "message": "Cancel"
+  },
+  "teachDialog": {
+    "message": "Teach Margin of Error Overlay"
+  },
+  "teachStep1": {
+    "message": "Step 1 of 3: click the value, such as a win rate or WPA."
+  },
+  "teachStep2": {
+    "message": "Step 2 of 3: click its number of games."
+  },
+  "teachStep3": {
+    "message": "Step 3 of 3: what is it?"
+  },
+  "teachEditing": {
+    "message": "Edit \"$1\""
+  },
+  "teachName": {
+    "message": "Name"
+  },
+  "teachType": {
+    "message": "Type"
+  },
+  "teachTypeRate": {
+    "message": "Rate (0 to 100%)"
+  },
+  "teachTypeChange": {
+    "message": "Change around 0 (±)"
+  },
+  "teachCompare": {
+    "message": "Compare with"
+  },
+  "teachAnotherNumber": {
+    "message": "Another number"
+  },
+  "teachCustomLabel": {
+    "message": "Number to compare with"
+  },
+  "teachScale": {
+    "message": "Values are written as"
+  },
+  "teachScalePercent": {
+    "message": "Percent (1.5 means 1.5%)"
+  },
+  "teachScaleFraction": {
+    "message": "Fraction (0.015 means 1.5%)"
+  },
+  "teachScope": {
+    "message": "Use on"
+  },
+  "teachScopePage": {
+    "message": "Pages like this one"
+  },
+  "teachScopeSite": {
+    "message": "The whole site"
+  },
+  "teachSave": {
+    "message": "Save rule"
+  },
+  "teachSaveChanges": {
+    "message": "Save changes"
+  },
+  "teachTryAgain": {
+    "message": "Try again"
+  },
+  "teachFoundOne": {
+    "message": "Found 1 pair on this page."
+  },
+  "teachFoundMany": {
+    "message": "Found $1 pairs on this page."
+  },
+  "teachUnusable": {
+    "message": "$1 more can't be used: not a valid value or game count."
+  },
+  "teachNeedsName": {
+    "message": "Give it a name."
+  },
+  "teachNeedsNumber": {
+    "message": "Enter the number to compare with."
+  },
+  "teachBadReference": {
+    "message": "A rate can only be compared with a value between 0 and 100%."
+  },
+  "teachNoNumberThere": {
+    "message": "There's no number there. Click the value itself."
+  },
+  "teachNotTheValue": {
+    "message": "Click the number of games, not the value."
+  },
+  "teachNotACount": {
+    "message": "That isn't a number of games. Click the count."
+  },
+  "teachNoRows": {
+    "message": "Couldn't find rows like this one. Try a value and count from the same row or card."
+  },
+  "teachCouldntSave": {
+    "message": "Couldn't save: $1"
+  },
+  "teachFindsNothing": {
+    "message": "This rule finds nothing on this page. You can still change it, or press Try again."
+  },
+  "defaultMetricName": {
+    "message": "Win rate"
+  },
+  "welcomeTitle": {
+    "message": "How far off could that win rate be?"
+  },
+  "welcomeIntro": {
+    "message": "Both picks below show 53.1%. Point at the numbers."
+  },
+  "welcomeColPick": {
+    "message": "Pick"
+  },
+  "welcomeColWinRate": {
+    "message": "Win rate"
+  },
+  "welcomeColGames": {
+    "message": "Games"
+  },
+  "welcomePickA": {
+    "message": "New build"
+  },
+  "welcomePickB": {
+    "message": "Standard build"
+  },
+  "welcomePickC": {
+    "message": "Old build"
+  },
+  "welcomeExplain": {
+    "message": "After 412 games, 53.1% could really be anything from 48% to 58%, so it's dimmed: too close to call. After 41,200 games it can only be off by half a point."
+  },
+  "welcomeStart": {
+    "message": "Use it on a site"
+  },
+  "welcomeStep1": {
+    "message": "Open a page with win rates and click the ± button in the toolbar. In Chrome it may be behind the puzzle piece."
+  },
+  "welcomeStep2": {
+    "message": "Switch the site on. It stays on until you switch it off, and every other site is left alone."
+  },
+  "welcomeStep3": {
+    "message": "Hold Alt to see the ± of every value at once."
+  },
+  "welcomeStep4": {
+    "message": "If a value isn't found, or it's another stat such as WPA, press Teach a value and click it once."
+  },
+  "welcomePrivacy": {
+    "message": "Everything happens in your browser. Nothing is sent anywhere."
+  },
+  "options": {
+    "message": "Options"
+  }
+}

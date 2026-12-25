@@ -38,6 +38,12 @@ const EXPECTED = {
   '09-headerless.html': ['51.8%', '54.6%', '46.1%', '58.3%', '50.2%'],
   '10-resort.html': ['51.8%', '54.6%', '46.1%', '58.3%'],
   '11-wpa.html': [],
+  '13-rank-column.html': [],
+  '14-bare-numbers.html': ['52.70', '50', '47.99', '52.65', '54.30', '49.03'],
+  '15-uneven-header.html': ['55.1%', '53.4%', '52.9%', '52.8%'],
+  '16-records.html': ['.780', '.610', '.305', '52.29%', '47.04%', '50.49%', '61.9%'],
+  '17-not-win-rates.html': [],
+  '18-tiles.html': ['52.98%', '1.58%', '51.86%', '50.21%'],
 };
 const EXPECTED_TOTAL = Object.values(EXPECTED).flat().length;
 

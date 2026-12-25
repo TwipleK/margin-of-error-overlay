@@ -23,6 +23,7 @@ interface MarginOverlayNamespace {
   format: typeof import('../content/format.js');
   keywords: typeof import('../shared/keywords.js');
   settings: typeof import('../shared/settings.js');
+  i18n: typeof import('../shared/i18n.js');
   messages: typeof import('../shared/messages.js');
   contentFiles: typeof import('../shared/content-files.js');
   sites: typeof import('../shared/sites.js');

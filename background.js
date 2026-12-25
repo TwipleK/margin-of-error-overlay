@@ -15,7 +15,7 @@
 'use strict';
 
 if (typeof importScripts === 'function') {
-  importScripts('shared/messages.js', 'shared/content-files.js', 'shared/sites.js');
+  importScripts('shared/messages.js', 'shared/i18n.js', 'shared/content-files.js', 'shared/sites.js');
 }
 
 const { MESSAGES } = MarginOverlay.messages;
@@ -71,7 +71,7 @@ async function teach(tabId, editRuleId) {
     }
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  throw new Error("The page didn't respond.");
+  throw new Error(MarginOverlay.i18n.t('pageNoResponse'));
 }
 
 // ------------------------------------------------------------------ per-site registrations
@@ -152,10 +152,12 @@ chrome.runtime.onStartup.addListener(() => {
   syncRegistrations().catch(console.error);
 });
 // After an install or update, open tabs of switched-on sites get the new scripts too.
-chrome.runtime.onInstalled.addListener(() => {
+// A first install also explains itself once.
+chrome.runtime.onInstalled.addListener((details) => {
   grantedSites()
     .then(onSitesAdded)
     .catch(console.error);
+  if (details.reason === 'install') chrome.tabs.create({ url: chrome.runtime.getURL('welcome/welcome.html') }).catch(console.error);
 });
 
 // ------------------------------------------------------------------ badge
