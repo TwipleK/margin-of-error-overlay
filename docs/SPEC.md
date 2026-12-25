@@ -412,6 +412,12 @@ Pages from lolalytics, op.gg, coachless.gg, aoestats, limitlesstcg, 17lands, Met
 
 - Alt+Shift+M can't switch a site on by itself. Chrome doesn't allow the permission prompt from a shortcut. Firefox 162 looks for the prompt's window in the hidden background page and fails. So the shortcut switches a site off directly and opens the popup to switch it on, the same in both browsers.
 
+### Teach mode
+
+- A click picks one number. If the value sits right above its games (WPA cards on coachless.gg), the picked element no longer grows to include both.
+- Without a label on the page, the suggested name and comparison follow the numbers: signed values are a change around 0, values around 50 a win rate, everything else is compared with nothing. A value called WPA is always a change around 0, never compared with 50%.
+- A rule stays within the block it was taught in (cards with the same parents). The same card elsewhere on the page can hold different numbers, so each block is taught once.
+
 ### Peek mode and Alt
 
 Found in a real Firefox window; headless browsers don't show either:
